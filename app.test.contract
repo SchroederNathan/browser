@@ -176,8 +176,9 @@ test "the tabs button shows the grid, and Done returns to the page"
   clock +100
   expect state screen == "browse"
   expect tree has "page-cover"
-  clock +800
+  clock +240
   expect tree missing "page-cover"
+  expect state flight == "none"
 
 test "a press on the bar while the grid is about to show opens no sheet"
   tap "bar-left"

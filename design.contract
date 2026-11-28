@@ -40,13 +40,13 @@ style BesideLowercase
 // Duration follows size: a small thing (an icon, a label) takes 150 to 220 ms, and a surface takes
 // a spring of about 400 ms. An entrance is longer than its exit. Entrances and exits ease out, on
 // cubic-bezier(0.22, 1, 0.36, 1), which starts fast and settles slowly. A surface that morphs
-// takes a spring with a small bounce. A small thing may scale from 0.9; content in a sheet moves
+// takes a spring without bounce. A small thing may scale from 0.9; content in a sheet moves
 // 8 points and does not scale.
 
 // The bar's three glass surfaces. One spring moves all of them: the middle surface as it grows
-// into a sheet, and the side buttons as they leave the screen. A surface grows with a small
-// bounce and returns faster with none. @ref LLP 0001#one-spring @ref LLP 0001#liquid-glass
-fn chromeSpring(still: bool, sheet: bool): string = still ? "none" : sheet ? "-exact-spring(300, 30, 1)" : "-exact-spring(225, 30, 1)"
+// into a sheet, and the side buttons as they leave the screen. A surface returns faster than it
+// grows. @ref LLP 0001#one-spring @ref LLP 0001#liquid-glass
+fn chromeSpring(still: bool, sheet: bool): string = still ? "none" : sheet ? "-exact-spring(400, 40, 1)" : "-exact-spring(625, 50, 1)"
 
 style BarSurface
   backgroundMaterial="glass"
@@ -54,7 +54,7 @@ style BarSurface
 
 // The layer around the middle surface that a finger pulls. It follows the finger by `translate`
 // with no transition. When the finger lifts, it returns on the spring that then moves the surface:
-// `BarGrow`'s while the sheet stays open, `BarSettle`'s as it closes. The two movements are
+// the open branch of `chromeSpring` while the sheet stays open, the return branch as it closes. The two movements are
 // opposite and on one spring, so the sheet moves on from where the finger left it.
 // The transition is the layer's own and not a style's: on iOS, a node whose own
 // `transition="none"` is removed keeps no transition, and its style's does not come back.
@@ -62,21 +62,21 @@ style BarSurface
 component SheetPull
   props
     pull: number
+    still: bool
     open: bool
     width: number
     height: number
   slot
   view
-    box position="absolute" left=0 top=0 width=width height=height translate=`0px ${pull}px` transition=(pull != 0 ? "none" : open ? "translate -exact-spring(300, 30, 1)" : "translate -exact-spring(420, 41, 1)") pointer-events="none" testId="sheet-pull"
+    box position="absolute" left=0 top=0 width=width height=height translate=`0px ${pull}px` transition=(pull != 0 or still ? "none" : `translate ${chromeSpring(false, open)}`) pointer-events="none" testId="sheet-pull"
       children
 
 // A snapshot of a page flying between the screen and its card. It is the largest thing that
-// moves, so it takes the longest. It moves by a transform from its top left corner, on a
-// critically damped spring.
+// moves. Both directions use the same fast-start curve and top-left anchor.
 // @ref LLP 0001#tab-flights
 style Fly
   transform-origin="0% 0%"
-  transition="translate -exact-spring(225, 30, 1), scale -exact-spring(225, 30, 1)"
+  transition="translate 260ms cubic-bezier(0.22, 1, 0.36, 1), scale 260ms cubic-bezier(0.22, 1, 0.36, 1)"
 
 // A picture on a surface of the bar (an icon, the plus). When the surface changes its job, the
 // old picture blurs out as the new one blurs in. A blur animates only as a transition, so both
@@ -253,11 +253,8 @@ keyframes hold-then-fade
   70% opacity=1
   to opacity=0
 
-style GridScreen
-  -exact-exit-animation="hold-then-fade 420ms linear both"
-
-style PinchGrid
-  pointer-events="none"
+fn gridEnter(still: bool, pinch: bool): string = still and not pinch ? "fade-in 120ms ease-out both" : "none"
+fn gridExit(still: bool, pinch: bool): string = pinch ? "none" : still ? "fade-out 120ms ease-out both" : "hold-then-fade 260ms linear both"
 
 style GridItem
   -exact-layout-transition="-exact-spring(420, 41, 1)"
