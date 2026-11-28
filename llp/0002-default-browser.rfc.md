@@ -2,7 +2,8 @@
 
 ## Default browser
 
-Exact Browser opts into iOS's managed browser capability through `host.ios.webBrowser` and declares
+Exact Browser leaves `host.ios.webBrowser` off until its distribution profile grants the entitlement,
+so TestFlight builds do not request it or register as the system browser. The manifest retains the
 matching `http` and `https` protocol handlers at `/open?u=%s`. The two handlers are intentionally paired:
 iOS treats them as the browser role, and Exact delivers the complete incoming URL in the `u` query
 parameter.
