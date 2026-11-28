@@ -7,7 +7,7 @@
         "iphone",
         "ipad"
       ],
-      "webBrowser": true
+      "webBrowser": false
     }
   },
   "deploy": {

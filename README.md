@@ -2,9 +2,8 @@
 
 A mobile web browser built with [Exact](https://github.com/expo/exact).
 
-The iOS manifest opts into the default-browser capability and routes incoming HTTP/HTTPS links through
-`/open?u=...`. Apple approval for the managed browser entitlement is still required before a signed app
-can appear in the default-browser picker.
+You can browse by opening the app directly. Default-browser registration is off until Apple approves
+the managed browser entitlement and the distribution profile includes it.
 
 ## What is here
 

@@ -69,8 +69,8 @@ Private tabs work: the left page of the pager above the tab grid (`app.contract`
 ## Default browser
 
 - [ ] Request Apple approval for the managed `com.apple.developer.web-browser` entitlement and use an
-  approved provisioning profile for distribution builds. The manifest opt-in and HTTP/HTTPS routing are
-  implemented, but iOS will not offer the app as a default browser until Apple approves the capability.
+  approved provisioning profile for distribution builds. Then re-enable `host.ios.webBrowser` and test
+  opening HTTP/HTTPS links from another app. The routing is already implemented.
 
 ## Design system
 
