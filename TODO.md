@@ -24,7 +24,7 @@ While the field holds text, the clear button (`clear`) is in its place.
 Design: Paper "03 Page Menu". Code: `sheets.contract`, `MenuSheet`.
 
 - [ ] `menu-summarize`, Summarize: summarize the page. Decide the model and where it runs first.
-- [ ] `menu-pin`, Pin Tab: keep a tab at the start of the grid. `Tab` (`tabs.contract`) needs a `pinned` field.
+- [ ] `menu-pin`, Pin Tab: keep a tab at the start of the grid. `BrowserTab` (`tabs.contract`) needs a `pinned` field.
 - [ ] `menu-reader`, Reader Mode: show the page's article text only.
 - [ ] `menu-translate`, Translate: translate the page. Exact has `@exact/translation`.
 
@@ -65,6 +65,12 @@ Private tabs work: the left page of the pager above the tab grid (`app.contract`
 - [ ] Before iOS 26, a page's fixed bottom content stays under the bar. On iOS 26 and later it sits
   above the bar (`modules/apple/PageHatch.swift`).
 - [ ] Downloads. A frame reports one with `download=`; there is no handler now.
+
+## Default browser
+
+- [ ] Request Apple approval for the managed `com.apple.developer.web-browser` entitlement and use an
+  approved provisioning profile for distribution builds. The manifest opt-in and HTTP/HTTPS routing are
+  implemented, but iOS will not offer the app as a default browser until Apple approves the capability.
 
 ## Design system
 

@@ -2,6 +2,10 @@
 
 A mobile web browser built with [Exact](https://github.com/expo/exact).
 
+The iOS manifest opts into the default-browser capability and routes incoming HTTP/HTTPS links through
+`/open?u=...`. Apple approval for the managed browser entitlement is still required before a signed app
+can appear in the default-browser picker.
+
 ## What is here
 
 The browser's chrome follows the Paper file "iOS Browser MVP": a Liquid Glass bar over the page, a

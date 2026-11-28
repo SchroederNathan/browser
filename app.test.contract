@@ -1,4 +1,10 @@
 // The browser's chrome: the bar, its two sheets and the tab grid.
+test "an incoming browser link opens in the current tab"
+  at "/open?u=https%3A%2F%2Fexample.com%2Farticle"
+  clock settle
+  expect state handledIncoming == "https://example.com/article"
+  expect state tabs.length == 1
+
 test "the address pill opens the search sheet on the page's address"
   expect state sheet == "none"
   tap "bar-middle"
