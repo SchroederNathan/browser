@@ -7,7 +7,7 @@ use hostOf, isAddress, addressOf, shortAddress from "./address.contract"
 use Tab, TabPage, TabCard, newTab from "./tabs.contract"
 use SheetField, SearchSheet, MenuSheet from "./sheets.contract"
 use BinCard, CloseAllAlert from "./close-all.contract"
-use Fly, SheetContent, SheetShell, Fade, BarSurface, chromeSpring, SheetPull, PictureIn, PictureOut, BarFill, AddressHere, AddressAway, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, GridScreen, PinchGrid, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare from "./design.contract"
+use Fly, SheetContent, SheetShell, Fade, BarSurface, chromeSpring, SheetPull, PictureIn, PictureOut, BarFill, AddressHere, AddressAway, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, gridEnter, gridExit, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare from "./design.contract"
 
 font "Inter"
   100 900 = "assets/fonts/InterVariable.ttf"
@@ -184,9 +184,7 @@ component ExactBrowser
   derive flyRadius = 22 / flyScale
 
   task leave when leaving
-    after(300, showGrid)
-  // 30 ms after the grid is shown it is laid out, and its card can be measured. A flight ends 700
-  // ms after it starts: `Fly` takes 450 ms.
+    after(160, showGrid)
   task settle when flight == "drop"
     after(30, shrink)
   task revealPreview when pinching
@@ -194,7 +192,7 @@ component ExactBrowser
   task takeOff when flight == "lift"
     after(30, rise)
   task land when flight == "down" or flight == "up" key=flight
-    after(700, landed)
+    after(280, landed)
   // The field takes focus after the sheet has grown (`BarGrow` is almost at rest after 250 ms):
   // bringing the keyboard up stops the frames of a spring that is still moving.
   // @ref LLP 0001#sheet-focus
@@ -242,7 +240,7 @@ component ExactBrowser
   action captured(id: string, e: FrameCapture)
     if e.error == ""
       tabs = tabs.map(t => t.id == id ? Tab(t, shot=e.path, shots=t.shots + 1) : t)
-    if leaving
+    if leaving and id == current and e.error == ""
       flight = "cover"
   action snapPage
     snapDue = 0
@@ -293,26 +291,23 @@ component ExactBrowser
         case some(t)
           tabs = tabs.map(item => item.id == current ? Tab(item, gridRank=nextGridRank) : item)
           nextGridRank = nextGridRank + 1
-          leaving = true
+          if viewport.prefersReducedMotion
+            showGrid()
+          else
+            leaving = true
           captureScreenshot(`frame-${t.id}`, shotPath(t.id, t.shots + 1))
         case none
           screen = "tabs"
           pagerStart = privatePage ? 0 : w
-  // The grid shows when the snapshot's picture is drawn (`coverLoaded`), or after 300 ms.
   action coverLoaded
     if flight == "cover"
-      leaving = false
-      screen = "tabs"
-      privatePage = activePrivate
-      pagerStart = activePrivate ? 0 : w
-      flight = "drop"
-      scrollIntoView((activePrivate ? "page-private-top" : "page-regular-top"), block="start", behavior="instant")
+      showGrid()
   action showGrid
     leaving = false
     screen = "tabs"
     privatePage = activePrivate
     pagerStart = activePrivate ? 0 : w
-    flight = "drop"
+    flight = viewport.prefersReducedMotion ? "none" : "drop"
     scrollIntoView((activePrivate ? "page-private-top" : "page-regular-top"), block="start", behavior="instant")
   // The snapshot covers the screen; it goes to its card, where the card is drawn now.
   action shrink
@@ -491,12 +486,13 @@ component ExactBrowser
     tabs = tabs.map(t => t.id == id ? Tab(t, seen=performanceNow()) : t)
     current = id
     let card = frame(`preview-${id}`)
-    if card.width > 0
+    if card.width > 0 and not viewport.prefersReducedMotion
       flyX = card.x
       flyY = card.y
       flyScale = card.width / w
       flight = "lift"
     else
+      landed()
       screen = "browse"
   action landed
     flight = "none"
@@ -557,7 +553,7 @@ component ExactBrowser
         box position="absolute" left=0 top=0 width=w height=h background-color="color.surface"
 
       if inTabs or pinching
-        column position="absolute" left=0 top=0 width=w height=h background-color="color.surface" color-scheme="light" timeline-scope="--pager" inert=asking class=(pinching ? PinchGrid : GridScreen) testId="grid"
+        column position="absolute" left=0 top=0 width=w height=h background-color="color.surface" color-scheme="light" timeline-scope="--pager" inert=asking animation=gridEnter(viewport.prefersReducedMotion, pinching) pointer-events=(pinching ? "none" : "auto") -exact-exit-animation=gridExit(viewport.prefersReducedMotion, pinching) testId="grid"
           // Private tabs and regular tabs are two pages: a swipe, or a press on the control,
           // goes between them. @ref LLP 0001#tab-pager
           scroll id="pager" position="absolute" left=0 top=0 width=w height=h display="flex" flex-direction="row" overflow-x="scroll" overflow-y="hidden" scroll-snap-type="x mandatory" scrollbar-width="none" scroll-timeline="--pager x" scrollLeft=pagerStart scroll=paged testId="pager"
@@ -609,7 +605,7 @@ component ExactBrowser
       // The bar's three glass surfaces. Each keeps its place in the tree through every state, so
       // one spring carries it between them. @ref LLP 0001#one-spring
       // A finger that pulls the sheet moves this layer. The middle surface morphs inside it.
-      SheetPull(pull=pull, open=open, width=w, height=h)
+      SheetPull(pull=pull, still=viewport.prefersReducedMotion, open=open, width=w, height=h)
         column class=BarSurface -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) pan=pullSheet panrelease=dropSheet touch-action="none" pointer-events="auto" color-scheme="light" position="absolute" left=midX bottom=midBottom width=midW height=midH border-radius=midRadius overflow="clip" -exact-glass-tint=(open ? "glass.sheet" : inTabs ? "glass.accent" : "transparent") box-shadow=(open ? "0 -12px 40px rgba(40, 10, 30, 0.18)" : inTabs ? "0 6px 16px rgba(0, 0, 0, 0.16)" : "0 8px 24px rgba(40, 10, 20, 0.18)") testId="bar-middle-surface"
           box class=BarFill background-color="color.accent" opacity=(inTabs and not open ? 0.8 : 0)
           if open

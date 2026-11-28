@@ -130,21 +130,18 @@ Motion follows "4 principles of transition" (requirement 16). The values are in 
 
 | Principle | Here |
 | --- | --- |
-| Duration follows size | An icon or a label takes 150 to 220 ms. A bar surface takes a spring that settles in about 400 ms. A page's snapshot, the largest thing that moves, takes 450 ms. |
-| An entrance is longer than its exit | A picture blurs in over 220 ms and out over 150 ms. Sheet content enters over 300 ms and leaves over 120 ms. The scrim enters over 300 ms and leaves over 200 ms. A surface grows on `-exact-spring(300, 30, 1)` and returns on the stiffer `-exact-spring(420, 41, 1)`. |
+| Duration follows size and frequency | An icon or label takes 150 to 220 ms. The frequently used tab flight takes 260 ms, with no separate trailing grid animation. |
+| An entrance is longer than its exit | A picture blurs in over 220 ms and out over 150 ms. Sheet content enters over 300 ms and leaves over 120 ms. The scrim enters over 300 ms and leaves over 200 ms. Chrome grows on `-exact-spring(400, 40, 1)` and returns on `-exact-spring(625, 50, 1)`. |
 | Entrances and exits ease out | Entrances use `cubic-bezier(0.22, 1, 0.36, 1)`, the article's smooth ease-out. Exits use `ease-out`. |
-| A morph takes a subtle spring | The growing spring has a damping ratio of 0.87, a small bounce. The returning spring has none. |
+| A morph settles without bounce | The chrome springs are critically damped in both directions. |
 | Scale follows size, inversely | A picture, the smallest thing, scales from 0.9. Sheet content does not scale. |
 | Movement shows where a thing comes from | Sheet content rises 8 points. A sheet grows out of the pill that opens it, and a page shrinks into its own card. |
 
 ## One spring
 
-Each bar surface is one `column` with the style `BarGrow` or `BarSettle`. Its `left`, `bottom`,
-`width`, `height` and `border-radius` are derives of `screen`, `sheet` and `sheetTall`. Both styles carry an
-`-exact-layout-transition` spring, so a change of the laid-out box moves on that spring.
-
-A surface takes `BarGrow` while a sheet is open and `BarSettle` otherwise, so all three surfaces
-always share one spring.
+Each bar surface uses `BarSurface`. The `chromeSpring` primitive supplies its layout transition
+and the pull wrapper's release transition, so the two cannot settle at different speeds.
+While the finger is down the wrapper tracks it directly. Reduce Motion skips both springs.
 
 The side buttons leave the screen by layout, not by a transform. Where the sheet is the full
 width, their `left` becomes a value past the screen's sides. Where the sheet is narrower than the
@@ -328,8 +325,8 @@ it. A drag that scrolls the list back to its top stays the list's until the fing
 
 The surface sits in `SheetPull`, a layer that takes `pull` as a `translate`. The surface keeps its
 own spring for its size and place. While the finger is down the layer has no transition. When the
-finger lifts, the layer returns on the spring that then moves the surface: `BarGrow`'s while the
-sheet stays open, `BarSettle`'s as it closes. The layer returns up while the surface moves down,
+finger lifts, the layer returns on the same branch of `chromeSpring` as the surface.
+The layer returns up while the surface moves down,
 on one spring, so the sheet moves on from the finger with no jump and no dip.
 
 A change of the screen's size (a fold, an unfold, a turn) closes an open sheet (requirement 31):
@@ -480,9 +477,8 @@ A page's snapshot flies between the screen and its card under the bar, so the ba
 every moment (requirement 26). The snapshot is one image in the root, after the grid and before the
 bar's surfaces. It is as large as the screen and moves by a transform from its top left corner: a
 card's preview has the screen's aspect ratio, so one scale and one offset put it exactly on the
-card. `flight` says where it is, and `Fly` moves it on a critically damped spring.
-`[observed]` On the web host `verify` reported the spring on this style's transition as skipped,
-so the earlier implementation used a timed curve. The current flight uses a critically damped spring in both directions; Reduce Motion skips the flight.
+card. `flight` says where it is. `Fly` moves scale and translation together on the same
+260 ms ease-out in either direction. Reduce Motion fades the grid instead and does not wait for capture.
 
 `flyX`, `flyY` and `flyScale` return to the whole screen when a flight ends, so the next snapshot
 starts over its page. A press on the pill or the chevron does nothing while the tabs button waits
@@ -503,14 +499,14 @@ about to show, and an address entered there left the grid over the page.
 - To the grid: the tabs button asks for a snapshot of the page (`captureScreenshot`). A pinch
   that starts on an enlarged page zooms it out instead. On the web, the tabs button remains the
   way to open the grid; the browser shell cannot observe touches inside a cross-origin page. The snapshot
-  is placed over its page ("cover") and the grid shows when its picture is drawn, or after 300 ms
+  is placed over its page ("cover") and the grid shows when its picture is drawn, or after 160 ms
   ("drop"). One frame later the card's place is read with `frame()`, and the snapshot flies to it
   ("down").
 - From the grid: the card's place is read at the press and the snapshot is placed on it ("lift").
   One frame later the page takes the grid's place under it, and the snapshot flies to the screen
   ("up"). The grid stays behind the flight and then fades.
 
-700 ms after a flight starts the snapshot is removed. The card's own picture, or the live page, is
+280 ms after a flight starts the snapshot is removed. The card's own picture, or the live page, is
 under it.
 
 `[observed]` The first version used a shared element (`sharedElement`): the page and its card had
