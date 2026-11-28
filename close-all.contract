@@ -44,18 +44,18 @@ component CloseAllAlert
   // The bin is a cup seen from a little above: `binW` across its rim, narrower by `taper` on each
   // side at its bottom. Its opening is an ellipse 28 points high, and its bottom curves the same way.
   derive taper = 22
-  derive binH = max(100, min(232, min((height - safeTop - safeBottom) * 0.33, height - safeTop - safeBottom - 274)))
+  derive binH = max(100, min(196, min((height - safeTop - safeBottom) * 0.30, height - safeTop - safeBottom - 274)))
   derive binW = binH
   // How much of the front card shows above the bin's rim.
-  derive peek = 72
+  derive peek = 56
   // How far a card rises over the bin on its way in. A card is tall, so it rises far enough that
   // it does not hang below the bin as it comes in.
   derive lift = 120
   // From the icon's top to Cancel's bottom: the icon, the title and the message, the stack above
   // the rim, the bin, the button and Cancel.
-  derive blockH = 320 + binH
+  derive blockH = 304 + binH
   derive top = max(safeTop + 16, (height - blockH) / 2 - 12)
-  derive rim = top + min(192, max(132, height - safeTop - safeBottom - binH - 158))
+  derive rim = top + min(224, max(176, height - safeTop - safeBottom - binH - 158))
   derive binBottom = rim + binH
   derive cardH = 44 + previewHeight
   // A card fits in the bin with 16 points to spare at the bottom, and is at most 0.64 of its width.
