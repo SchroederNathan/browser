@@ -4,13 +4,19 @@
 use Icon from "./icons.contract"
 use zoomSite, zoomFor, saveZoom from "./zoom.contract"
 use hostOf, isAddress, addressOf, shortAddress from "./address.contract"
-use Tab, TabPage, TabCard, newTab from "./tabs.contract"
+use BrowserTab, TabPage, TabCard, newTab from "./tabs.contract"
 use SheetField, SearchSheet, MenuSheet from "./sheets.contract"
 use BinCard, CloseAllAlert from "./close-all.contract"
 use Fly, SheetContent, SheetShell, Fade, BarSurface, chromeSpring, SheetPull, PictureIn, PictureOut, BarFill, AddressHere, AddressAway, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, GridScreen, PinchGrid, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare from "./design.contract"
 
 font "Inter"
   100 900 = "assets/fonts/InterVariable.ttf"
+
+// HTTP and HTTPS arrive at the /open route when iOS launches this app as the default browser.
+// @ref LLP 0002#default-browser
+routes nav
+  home "/"
+  open "/open"
 
 shape Page
   platform: string
@@ -42,6 +48,7 @@ component ExactBrowser
 
   state tabs = [newTab("1", "https://expo.dev/", false, 1)]
   state current = "1"
+  state handledIncoming = ""
   state siteZooms: string[] = [] persist
   state privateZooms: string[] = []
   state findTab = ""
@@ -224,16 +231,37 @@ component ExactBrowser
   task binBack when closing == "back"
     after(400, closedAll)
 
+  derive incomingURL = top(nav).name == "open" ? searchParam(top(nav), "u") : ""
+
+  task consumeIncoming when incomingURL != "" and incomingURL != handledIncoming key=incomingURL
+    after(1, consumeIncoming)
+
+  action consumeIncoming
+    if incomingURL != "" and incomingURL != handledIncoming
+      handledIncoming = incomingURL
+      if current == ""
+        let id = `${nextId}`
+        tabs = tabs.concat([newTab(id, incomingURL, activePrivate, performanceNow())])
+        nextId = nextId + 1
+        current = id
+        screen = "browse"
+      else
+        navigate(`frame-${current}`, incomingURL)
+      nav = replace(nav, path("home"))
+
+  action follow(url: string)
+    nav = go(nav, url)
+
   // Pages.
   action started(id: string, e: FrameNavigation)
-    tabs = tabs.map(t => t.id == id ? Tab(t, url=(e.url != "" ? e.url : t.url)) : t)
+    tabs = tabs.map(t => t.id == id ? BrowserTab(t, url=(e.url != "" ? e.url : t.url)) : t)
   action moved(id: string, e: FrameNavigation)
-    tabs = tabs.map(t => t.id == id ? Tab(t, url=e.url, title=e.title, canGoBack=e.canGoBack, canGoForward=e.canGoForward) : t)
+    tabs = tabs.map(t => t.id == id ? BrowserTab(t, url=e.url, title=e.title, canGoBack=e.canGoBack, canGoForward=e.canGoForward) : t)
   action arrived(id: string, e: FrameNavigation)
     let icon = match first(e.icons) { case some(i) => i, case none => "" }
     let host = hostOf(e.url)
     let private = tabs.filter(t => t.id == id and t.private).length > 0
-    tabs = tabs.map(t => t.id == id ? Tab(t, url=e.url, title=e.title, icon=icon, canGoBack=e.canGoBack, canGoForward=e.canGoForward) : t)
+    tabs = tabs.map(t => t.id == id ? BrowserTab(t, url=e.url, title=e.title, icon=icon, canGoBack=e.canGoBack, canGoForward=e.canGoForward) : t)
     // A private tab leaves no icon behind.
     if icon != "" and not private
       icons = [`${host} ${icon}`].concat(icons.filter(i => not i.startsWith(`${host} `))).slice(0, 80)
@@ -241,7 +269,7 @@ component ExactBrowser
       snapDue = snapDue + 1
   action captured(id: string, e: FrameCapture)
     if e.error == ""
-      tabs = tabs.map(t => t.id == id ? Tab(t, shot=e.path, shots=t.shots + 1) : t)
+      tabs = tabs.map(t => t.id == id ? BrowserTab(t, shot=e.path, shots=t.shots + 1) : t)
     if leaving
       flight = "cover"
   action snapPage
@@ -276,7 +304,7 @@ component ExactBrowser
   action pressLeft
     if pinching
       if not inTabs
-        tabs = tabs.map(t => t.id == current ? Tab(t, gridRank=nextGridRank) : t)
+        tabs = tabs.map(t => t.id == current ? BrowserTab(t, gridRank=nextGridRank) : t)
         nextGridRank = nextGridRank + 1
         screen = "tabs"
     else if inTabs
@@ -291,7 +319,7 @@ component ExactBrowser
     else if not leaving and not open
       match active
         case some(t)
-          tabs = tabs.map(item => item.id == current ? Tab(item, gridRank=nextGridRank) : item)
+          tabs = tabs.map(item => item.id == current ? BrowserTab(item, gridRank=nextGridRank) : item)
           nextGridRank = nextGridRank + 1
           leaving = true
           captureScreenshot(`frame-${t.id}`, shotPath(t.id, t.shots + 1))
@@ -441,7 +469,7 @@ component ExactBrowser
     reload(`frame-${current}`)
     sheet = "none"
   action toggleDesktopSite
-    tabs = tabs.map(t => t.id == current ? Tab(t, desktopSite=not t.desktopSite) : t)
+    tabs = tabs.map(t => t.id == current ? BrowserTab(t, desktopSite=not t.desktopSite) : t)
     sheet = "none"
   action copyLink
     copyText(url)
@@ -488,7 +516,7 @@ component ExactBrowser
   action showRegular
     scrollIntoView("page-regular", block="nearest", inline="start", behavior="smooth")
   action openTab(id: string)
-    tabs = tabs.map(t => t.id == id ? Tab(t, seen=performanceNow()) : t)
+    tabs = tabs.map(t => t.id == id ? BrowserTab(t, seen=performanceNow()) : t)
     current = id
     let card = frame(`preview-${id}`)
     if card.width > 0
@@ -538,7 +566,7 @@ component ExactBrowser
     binCards = []
 
   view
-    main testId="root" resize=screenResized viewport-fit="cover" width="100%" height="100%" position="relative" overflow="hidden" font-family="Inter" color="color.text" background-color=(inTabs ? "color.surface" : "color.background") interactive-widget="overlays-content" status-bar-style=(inTabs ? "dark-content" : "auto")
+    main navigationKey=`${top(nav).id}` navigate=follow testId="root" resize=screenResized viewport-fit="cover" width="100%" height="100%" position="relative" overflow="hidden" font-family="Inter" color="color.text" background-color=(inTabs ? "color.surface" : "color.background") interactive-widget="overlays-content" status-bar-style=(inTabs ? "dark-content" : "auto")
       // The data words tell the page's web view where the status bar ends and where the bar's
       // top is, with 8 points of room: the page lays its fixed content out between those lines
       // and still scrolls under both. @ref LLP 0001#page-insets

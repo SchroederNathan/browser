@@ -2,12 +2,12 @@
 // grid into a stack and sink into a frosted bin. On Close they drop into the bin and the alert
 // leaves; on Cancel they fly back to their places in the grid. @ref LLP 0001#close-all
 use Icon from "./icons.contract"
-use Tab, TabFace from "./tabs.contract"
+use BrowserTab, TabFace from "./tabs.contract"
 use Bare, TypeLg, WashIn, WashOut, ScaleIn, ScaleOut, FadeIn, FadeOut, BinIn, BinOut, ArcRise, ArcSink, CardIn, CardBack, CardHold, CardFall from "./design.contract"
 
 // A card in the stack, and where it was in the grid when the alert opened.
 shape BinCard
-  tab: Tab
+  tab: BrowserTab
   at: Geometry
 
 // The stack fans its cards: the back one turns to the left, the front one to the right and sits

@@ -3,7 +3,7 @@ use Icon from "./icons.contract"
 use Favicon, hostOf, initial from "./address.contract"
 use Bare, GridItem, StillGridItem from "./design.contract"
 
-shape Tab
+shape BrowserTab
   id: string
   // The frame's first address. It never changes, so the frame keeps its page.
   src: string
@@ -23,13 +23,13 @@ shape Tab
   // A private tab's frame is in a partition that is not kept.
   private: bool
 
-fn newTab(id: string, address: string, private: bool, now: number): Tab = Tab(id=id, src=address, url=address, title="", icon="", shot="", shots=0, seen=now, gridRank=0, canGoBack=false, canGoForward=false, desktopSite=false, private=private)
-fn nameOf(tab: Tab): string = tab.title != "" ? tab.title : hostOf(tab.url)
-fn iconOf(tab: Tab): string = tab.icon != "" ? tab.icon : `https://${hostOf(tab.url)}/favicon.ico`
+fn newTab(id: string, address: string, private: bool, now: number): BrowserTab = BrowserTab(id=id, src=address, url=address, title="", icon="", shot="", shots=0, seen=now, gridRank=0, canGoBack=false, canGoForward=false, desktopSite=false, private=private)
+fn nameOf(tab: BrowserTab): string = tab.title != "" ? tab.title : hostOf(tab.url)
+fn iconOf(tab: BrowserTab): string = tab.icon != "" ? tab.icon : `https://${hostOf(tab.url)}/favicon.ico`
 
 component TabCard
   props
-    tab: Tab
+    tab: BrowserTab
     faceId: string
     selected: bool
     width: number
@@ -57,7 +57,7 @@ component TabCard
 // copies from the grid into its stack. @ref LLP 0001#close-all
 component TabFace
   props
-    tab: Tab
+    tab: BrowserTab
     selected: bool
     width: number
     previewHeight: number
@@ -76,7 +76,7 @@ component TabFace
 component TabPage
   props
     id: string
-    tabs: Tab[]
+    tabs: BrowserTab[]
     current: string
     landing: bool
     still: bool
