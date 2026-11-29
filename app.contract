@@ -572,7 +572,9 @@ component ExactBrowser
         iframe t.src id=`frame-${t.id}` hatch="page" data-top=`${viewport.safeAreaTop}` data-home=`${viewport.safeAreaBottom}` data-bar=`${barBottom + 56}` partition=(t.private ? "private" : "persist:browser") testId=`frame-${t.id}` title=t.title
           data-overview=(t.id == current and (not inTabs or pinching) and not open and not leaving and flight == "none" ? "ready" : "off")
           data-find=`${t.id == findTab ? findRequest : 0}`
-          position="absolute" left=0 top=0 width="100%" height="100%" zoom=(zoomFor(t.private ? privateZooms : siteZooms, zoomSite(t.url)) / 100) border="none" display=(t.id == current ? "flex" : "none")
+          // Scale the rendered page without changing its layout, so Page Zoom keeps the page's
+          // wrapping and only changes the size of its pixels. @ref LLP 0001#page-zoom
+          position="absolute" left=0 top=0 width="100%" height="100%" scale=(zoomFor(t.private ? privateZooms : siteZooms, zoomSite(t.url)) / 100) transform-origin="0% 0%" border="none" display=(t.id == current ? "flex" : "none")
           apple.allowsBackForwardNavigationGestures=true
           data-desktop=(t.desktopSite ? "true" : "false")
           navigate=started(t.id) currententrychange=moved(t.id) navigatesuccess=arrived(t.id) capture=captured(t.id) newwindow=asked
