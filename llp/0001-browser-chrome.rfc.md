@@ -416,10 +416,12 @@ under the grid. Frames of the other tabs are hidden.
 
 ### Page zoom
 
-Page Zoom changes the frame, not the browser controls. The page menu offers 50–200% in
-25-point steps. Regular tabs remember zoom by HTTP(S) host (including any explicit port),
-across paths, tabs, and launches. Private tabs share a separate in-memory preference until the
-last private tab closes. Site Settings can remove the preference, returning that site to 100%.
+Page Zoom scales the rendered frame, not the browser controls or the page's layout. Its top-left
+corner stays at the page's top-left corner, so headings and paragraphs keep their layout while
+their pixels grow or shrink. The page menu offers 50–200% in 25-point steps. Regular tabs remember
+zoom by HTTP(S) host (including any explicit port), across paths, tabs, and launches. Private tabs
+share a separate in-memory preference until the last private tab closes. Site Settings can remove
+the preference, returning that site to 100%.
 
 ### Find on Page
 
