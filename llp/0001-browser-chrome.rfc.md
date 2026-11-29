@@ -369,9 +369,10 @@ strong, so the layer is a dark overlay only. `[confirmed]` Nathan Schroeder, 202
 
 The address is one `text` in the middle surface through every state, in a holder. The holder's
 parent row changes place with the state: centred in the pill, centred in the page menu's top row,
-and at the field's text in the search sheet. The holder carries the bar's spring, so the address
-flies to its new place. On the way to the search field the holder fades after 130 ms
-(`AddressAway`), and the field's own text, which is the full address, fades in after 220 ms
+and at the field's text in the search sheet. The row follows the bar's layout transition as
+its inset changes, and the holder moves within it. Otherwise the address jumps down and right
+on the first frame while the pill is still collapsed. On the way to the search field the holder
+fades after 130 ms (`AddressAway`), and the field's own text, which is the full address, fades in after 220 ms
 (`FieldText`): the address is seen to arrive before the field's text takes its place. For the tab
 grid the text itself blurs out as the plus blurs in.
 
