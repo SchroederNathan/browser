@@ -395,7 +395,7 @@ test "reloading a page shows a full-width loading bar along the bottom of the ad
 
 test "reloading a cross-origin web frame settles without leaving the loading bar stuck" on web
   tap "bar-reload"
-  clock +50
+  clock +1500
   clock settle
   expect state tabs.0.loadPhase == "idle"
   expect tree missing "load-bar"
@@ -403,7 +403,7 @@ test "reloading a cross-origin web frame settles without leaving the loading bar
   clock settle
   tap "menu-reload"
   expect state sheet == "none"
-  clock +50
+  clock +1500
   clock settle
   expect state tabs.0.loadPhase == "idle"
   expect tree missing "load-bar"

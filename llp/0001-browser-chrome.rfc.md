@@ -116,9 +116,10 @@ semantic roles, five type sizes, six radii and seven spacing steps. `[observed]`
 - `app.forma` holds the palette, the roles, the radii and the spacing as tokens. A view names a
   token (`color="color.text"`), not a value.
 - `design.contract` holds type, motion and surface styles. A view takes one with `class=`.
-- An icon is a token in `app.forma` (`icon.lock`): an SF Symbol on Apple (requirement 12), and the
-  Paper file's own path as an SVG on every other host. `tools/icons.py` writes the tokens and the
-  SVG files. `icons.contract` draws one by name, sized as a font size.
+- Icons are native symbols drawn through `icons.contract`, sized as a font size (requirement 12):
+  Exact's built-in symbol roles (`symbol:<role>`, which draw SF Symbols on Apple and tinted outlines
+  elsewhere) wherever a role exists, and direct Apple SF Symbols (`symbol:sf/<name>`) otherwise.
+  No custom SVG icons or `app.forma` icon tokens are shipped.
 - `assets/fonts/InterVariable.ttf` is Inter, under the SIL Open Font License.
 
 *Agent decision.* Every colour token is `scheme=fixed`. The design has a light scheme only. A dark
