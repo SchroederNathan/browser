@@ -22,3 +22,19 @@ jobs:
     type: testflight
     params:
       build_id: ${{ needs.build_ios.outputs.build_id }}
+    hooks:
+      before_install_node_modules:
+        - name: Link Exact packages
+          run: |
+            set -eu
+            EXACT_REF=$(node -p "require('./eas.json').build.production.env.EXACT_REF")
+            EXACT="$PWD/../exact"
+            rm -rf "$EXACT" .exact/checkout
+            git init "$EXACT"
+            git -C "$EXACT" remote add origin https://github.com/expo/exact.git
+            git -C "$EXACT" sparse-checkout init --cone
+            git -C "$EXACT" sparse-checkout set packages
+            git -C "$EXACT" fetch --depth 1 --filter=blob:none origin "$EXACT_REF"
+            git -C "$EXACT" checkout --detach FETCH_HEAD
+            mkdir -p .exact
+            ln -s "$EXACT" .exact/checkout
