@@ -95,7 +95,7 @@ component CloseAllAlert
         box position="absolute" left=(centerX - textW / 2) top=top width=textW height=150
           column class=(shown ? FadeIn : FadeOut) width=textW height=150 align-items="center"
             box height=32 display="flex" align-items="center"
-              Icon(name="close-all", size=28, color="color.danger", weight=600)
+              Icon(symbol="symbol:sf/xmark.square", size=28, color="color.danger", weight=600)
             text title class=TypeLg color="color.text" text-align="center" margin-top=14 testId="close-all-title"
             text message font-size=15 line-height="20px" font-weight=500 color="color.text-secondary" text-align="center" margin-top=8 testId="close-all-message"
             text "This can’t be undone." font-size=15 line-height="20px" font-weight=500 color="color.text-secondary" text-align="center"

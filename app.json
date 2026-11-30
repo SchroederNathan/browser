@@ -22,6 +22,7 @@
   "id": "com.nate.exactbrowser",
   "start_url": "/",
   "display": "standalone",
+  "background_color": "#ffffff",
   "protocol_handlers": [
     {
       "protocol": "http",

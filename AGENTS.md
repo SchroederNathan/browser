@@ -34,8 +34,9 @@ whether notes are sent and whether to keep a diary; under `never`, skip all of t
 
 The design source is the Paper file "iOS Browser MVP". Its tokens are in `app.forma`, and its type,
 motion and surface styles are in `design.contract`. Name a token or a style; do not write a colour,
-a radius, a duration or a spring value in a view. Icons are SF Symbols: add one in `tools/icons.py`
-and run `python3 tools/icons.py`, which writes the icon tokens of `app.forma` and `assets/icons`.
+a radius, a duration or a spring value in a view. Icons are native symbols drawn through
+`icons.contract`: prefer Exact's built-in symbol roles (`symbol:<role>`) and use Apple SF Symbols
+(`symbol:sf/<name>`) when no built-in role matches; do not add custom SVG icons.
 
 ## Unbuilt controls
 
