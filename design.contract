@@ -1,6 +1,6 @@
 // The Browser Design System in code (Paper: "Browser Design System", Tailwind neutral, Inter, v0.1).
-// Colours, radii, spacing and icons are tokens in app.forma; type, motion and the shared surfaces
-// are the styles here. @ref LLP 0001#design-system
+// Colours, radii and spacing are tokens in app.forma; type, motion and the shared surfaces are the
+// styles here. @ref LLP 0001#design-system
 
 // Type — Inter.
 style TypeDisplay

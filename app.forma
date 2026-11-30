@@ -92,33 +92,3 @@ theme
   bin.shadow-soft = rgb(24 24 40 / 0.04)  scheme=fixed
   bin.shadow-clear = rgb(24 24 40 / 0)  scheme=fixed
 
-icons
-  // Written by tools/icons.py: an SF Symbol on Apple, the design's own path elsewhere.
-  icon.lock = icon(sf "lock.fill", svg "icons/lock.svg")
-  icon.unlock = icon(sf "lock.open.fill", svg "icons/unlock.svg")
-  icon.menu = icon(sf "text.menu", svg "icons/menu.svg")
-  icon.chevron-up = icon(sf "chevron.up", svg "icons/chevron-up.svg")
-  icon.microphone = icon(sf "mic", svg "icons/microphone.svg")
-  icon.clear = icon(sf "xmark.circle.fill", svg "icons/clear.svg")
-  icon.search = icon(sf "magnifyingglass", svg "icons/search.svg")
-  icon.arrow-up-right = icon(sf "arrow.up.right", svg "icons/arrow-up-right.svg")
-  icon.back = icon(sf "chevron.left", svg "icons/back.svg")
-  icon.forward = icon(sf "chevron.right", svg "icons/forward.svg")
-  icon.link = icon(sf "link", svg "icons/link.svg")
-  icon.reload = icon(sf "arrow.clockwise", svg "icons/reload.svg")
-  icon.find = icon(sf "doc.text.magnifyingglass", svg "icons/find.svg")
-  icon.sparkles = icon(sf "sparkles", svg "icons/sparkles.svg")
-  icon.pin = icon(sf "pin.fill", svg "icons/pin.svg")
-  icon.share = icon(sf "square.and.arrow.up", svg "icons/share.svg")
-  icon.reader = icon(sf "doc.plaintext", svg "icons/reader.svg")
-  icon.globe = icon(sf "globe", svg "icons/globe.svg")
-  icon.text-size = icon(sf "textformat.size", svg "icons/text-size.svg")
-  icon.desktop = icon(sf "laptopcomputer", svg "icons/desktop.svg")
-  icon.sliders = icon(sf "slider.horizontal.3", svg "icons/sliders.svg")
-  icon.close-circle = icon(sf "xmark.circle", svg "icons/close-circle.svg")
-  icon.private = icon(sf "eyeglasses", svg "icons/private.svg")
-  icon.close = icon(sf "xmark", svg "icons/close.svg")
-  icon.close-all = icon(sf "xmark.square", svg "icons/close-all.svg")
-  icon.plus = icon(sf "plus", svg "icons/plus.svg")
-  icon.minus = icon(sf "minus", svg "icons/minus.svg")
-  icon.checkmark = icon(sf "checkmark", svg "icons/checkmark.svg")
