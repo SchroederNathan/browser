@@ -284,7 +284,7 @@ component ExactBrowser
     nextId = nextId + 1
     current = id
 
-  // The bar: each surface has one button, whose job follows the screen.
+  // The bar: each surface's controls follow the screen.
   action togglePinch
     if pinching
       pinching = false
@@ -363,6 +363,14 @@ component ExactBrowser
       sheetTall = false
       listTop = true
       sheet = "search"
+  // The outer right control opens a blank search sheet for a new tab while browsing.
+  action openNewTab
+    if not leaving and not open and not inTabs
+      composing = true
+      draft = ""
+      sheetTall = false
+      listTop = true
+      sheet = "search"
   action focusAddress
     focus("address")
     selectText("address")
@@ -406,7 +414,10 @@ component ExactBrowser
           openTab(activePrivate == privatePage and current != "" ? current : t.id)
         case none
           pressMiddle()
-    else if not leaving
+    else
+      openNewTab()
+  action openMenu
+    if not leaving and not open and not inTabs
       sheetTall = false
       listTop = true
       sheet = "menu"
@@ -651,10 +662,17 @@ component ExactBrowser
                 scroll class=SheetContent flex=1 min-height=0 scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-left="space-4" padding-right="space-4" padding-bottom=(viewport.safeAreaBottom + 16) testId="sheet-scroll"
                   MenuSheet(closeTab=closeCurrent, sharePage=sharePage, canFind=(page.platform == "ios" and current != ""), findOnPage=findOnPage, canRequestDesktop=(page.platform == "ios"), desktopSite=(match active { case some(t) => t.desktopSite, case none => false }), toggleDesktopSite=toggleDesktopSite, later=later, percent=percent, site=site, setZoom=setZoom)
           else
-            button press=pressMiddle class=Bare position="absolute" left=0 top=0 width=midW height=sideSize aria-label=(inTabs ? "New Tab" : `Address, ${hostOf(url)}`) inert=asking testId="bar-middle"
+            if inTabs
+              button press=pressMiddle class=Bare position="absolute" left=0 top=0 width=midW height=sideSize aria-label="New Tab" inert=asking -exact-hit-slop="4px" testId="bar-middle"
+            else
+              button press=pressMiddle class=Bare position="absolute" left=48 top=0 width=(midW - 96) height=sideSize aria-label=`Address, ${hostOf(url)}` inert=asking -exact-hit-slop="4px" testId="bar-middle"
+              button press=openMenu class=Bare position="absolute" left=4 top=4 width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Page Menu" inert=asking -exact-hit-slop="4px" testId="bar-menu"
+                Icon(name="menu", size=18, color="-exact-label", weight=400)
+              button press=reloadPage class=Bare position="absolute" left=(midW - 44) top=4 width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Reload" inert=asking -exact-hit-slop="4px" testId="bar-reload"
+                Icon(name="reload", size=18, color="-exact-label", weight=400)
           // The address: centred in the pill and in the page menu's top row, and on its way to the
           // field's text in the search sheet. @ref LLP 0001#address-flight
-          row -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) position="absolute" left=(sheet == "search" ? sheetInsetLeft + 34 : open ? sheetInsetLeft + 16 : 0) top=(open ? 16 : 0) width=(sheet == "search" ? contentW - 100 : open ? contentW - 32 : midW) height=(open ? 52 : sideSize) align-items="center" justify-content=(sheet == "search" ? "flex-start" : "center") gap=6 pointer-events="none"
+          row -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) position="absolute" left=(sheet == "search" ? sheetInsetLeft + 34 : open ? sheetInsetLeft + 16 : inTabs ? 0 : 48) top=(open ? 16 : 0) width=(sheet == "search" ? contentW - 100 : open ? contentW - 32 : inTabs ? midW : midW - 96) height=(open ? 52 : sideSize) align-items="center" justify-content=(sheet == "search" ? "flex-start" : "center") gap=6 pointer-events="none"
             if not open and not inTabs and url != ""
               box class=Fade display="flex"
                 box class=BesideLowercase
@@ -662,11 +680,11 @@ component ExactBrowser
             box class=(sheet == "search" ? AddressAway : AddressHere)
               text (sheet == "menu" ? shortAddress(url) : hostOf(url)) class=(inTabs ? AddressOut : AddressIn) color=(sheet == "menu" ? "color.text" : "-exact-label") min-width=0 line-clamp=1 testId="address-label"
           box class=(inTabs and not open ? PictureIn : PictureOut)
-            Icon(name="plus", size=20, color="color.on-accent", weight=600)
+            Icon(name="plus", size=20, color="color.on-accent", weight=400)
 
       column class=BarSurface -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) color-scheme="light" position="absolute" left=leftX bottom=sideBottom width=sideSize height=sideSize border-radius=(sideSize / 2) overflow="clip" -exact-glass-tint=(inTabs ? "glass.control" : "transparent") testId="bar-left-surface"
         box class=BarFill background-color="color.surface-raised" opacity=(inTabs ? 0.7 : 0)
-        button press=pressLeft hatch="open-tabs" class=Bare position="absolute" left=0 top=0 width=sideSize height=sideSize aria-label=(inTabs ? "Close All Tabs" : "Tabs") inert=(open or asking) testId="bar-left"
+        button press=pressLeft hatch="open-tabs" class=Bare position="absolute" left=0 top=0 width=sideSize height=sideSize aria-label=(inTabs ? "Close All Tabs" : "Tabs") inert=(open or asking) -exact-hit-slop="4px" testId="bar-left"
           box class=(inTabs ? PictureOut : PictureIn)
             // The two most recent tabs, the front one on top.
             box width=26 height=26 position="relative"
@@ -691,8 +709,8 @@ component ExactBrowser
 
       column class=BarSurface -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) color-scheme="light" position="absolute" left=rightX bottom=sideBottom width=sideSize height=sideSize border-radius=(sideSize / 2) overflow="clip" -exact-glass-tint=(inTabs ? "glass.control" : "transparent") testId="bar-right-surface"
         box class=BarFill background-color="color.surface-raised" opacity=(inTabs ? 0.7 : 0)
-        button press=pressRight class=Bare position="absolute" left=0 top=0 width=sideSize height=sideSize aria-label=(inTabs ? "Done" : "Page Menu") inert=(open or asking) testId="bar-right"
+        button press=pressRight class=Bare position="absolute" left=0 top=0 width=sideSize height=sideSize aria-label=(inTabs ? "Done" : "New Tab") inert=(open or asking) -exact-hit-slop="4px" testId="bar-right"
           box class=(inTabs ? PictureOut : PictureIn)
-            Icon(name="chevron-up", size=17, color="-exact-label", weight=600)
+            Icon(name="plus", size=20, color="-exact-label", weight=400)
           box class=(inTabs ? PictureIn : PictureOut)
             Icon(name="checkmark", size=18, color="color.text", weight=600)

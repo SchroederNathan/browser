@@ -96,6 +96,7 @@ icons
   // Written by tools/icons.py: an SF Symbol on Apple, the design's own path elsewhere.
   icon.lock = icon(sf "lock.fill", svg "icons/lock.svg")
   icon.unlock = icon(sf "lock.open.fill", svg "icons/unlock.svg")
+  icon.menu = icon(sf "text.menu", svg "icons/menu.svg")
   icon.chevron-up = icon(sf "chevron.up", svg "icons/chevron-up.svg")
   icon.microphone = icon(sf "mic", svg "icons/microphone.svg")
   icon.clear = icon(sf "xmark.circle.fill", svg "icons/clear.svg")

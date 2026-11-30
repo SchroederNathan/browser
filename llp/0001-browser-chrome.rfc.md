@@ -25,7 +25,8 @@ These come from the request. `[confirmed]` Nathan Schroeder, 2026-11-25.
 1. The bar's buttons and containers, and the sheets' backgrounds, are Liquid Glass.
 2. A press on the address pill morphs the pill into the search sheet. The address moves to the
    field, the field takes focus, and all of its text is selected.
-3. A press on the up chevron morphs the pill into the page menu in the same way.
+3. A press on the three-line menu icon at the left of the address pill morphs the pill into the
+   page menu in the same way.
 4. While a sheet grows, the two side buttons leave the screen, each on its own side. They use the
    same animation value as the sheet.
 5. The tabs button shows the two most recent tabs.
@@ -95,6 +96,12 @@ Schroeder, 2026-11-26.
     Nathan Schroeder, 2026-11-27.
 35. The trash can has a trash can's shape, with shading and a blur like the recording's, and none
     of its lines are cut off. The danger red is vivid, not washed out. Nathan Schroeder, 2026-11-27.
+
+These come from the request of 2026-11-29. `[confirmed]` Nathan Schroeder, 2026-11-29.
+
+36. The browse bar's outer right control is a plus that opens a new tab. The address pill has a
+    three-line menu control on its left and a refresh control on its right. These controls have
+    touch targets with hit slop.
 
 ## Design system
 
@@ -195,6 +202,10 @@ judgment. `[observed]` Both cards can be seen over a white page and over a dark 
 ## Bar geometry
 
 The grid uses the same outer footprint and button diameter as browsing; only the middle pill changes width. The grid has no top or bottom gradient.
+
+In the browse state the outer right control is a plus for a new tab. The middle pill keeps the
+address between a menu control on the left and a reload control on the right. In the tab grid the
+middle plus and the outer check mark keep their existing jobs.
 
 Values are from the Paper screens. `[observed]`
 
@@ -484,7 +495,7 @@ card. `flight` says where it is. `Fly` moves scale and translation together on t
 260 ms ease-out in either direction. Reduce Motion fades the grid instead and does not wait for capture.
 
 `flyX`, `flyY` and `flyScale` return to the whole screen when a flight ends, so the next snapshot
-starts over its page. A press on the pill or the chevron does nothing while the tabs button waits
+starts over its page. A press on the pill or one of its controls does nothing while the tabs button waits
 for the snapshot: `[observed]` on the web host that press opened a sheet over the grid that was
 about to show, and an address entered there left the grid over the page.
 
