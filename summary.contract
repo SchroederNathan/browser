@@ -1,0 +1,317 @@
+// A page's summary, written on the device (the page menu's Summarize). The model's Markdown
+// arrives as blocks (summary.ts); each word is drawn once it is whole, and comes into view on
+// its own. @ref LLP 0003
+use Icon from "./icons.contract"
+use Favicon, initial, hostOf from "./address.contract"
+use Bare, TypeXs, TypeBase, Group, segBlur, segShift, segMotion, below, pictureMotion, Skeleton, SkeletonShine, SkeletonStill, fade-out, fade-in, StatusSlot, StatusBeamWrap, statusBlur, statusShift, statusScale, statusMotion, StatusDetailSlotBox, statusDetailBlur, statusDetailShift, statusDetailMotion from "./design.contract"
+
+// One part of a block's text: a word, or a run of one style inside a word.
+shape SummarySeg
+  id: string
+  // Its place in the summary's order. A part shows once the count of shown parts passes it.
+  n: number
+  text: string
+  bold: bool
+  italic: bool
+  code: bool
+  // A link's address, or "". `join`: the next part belongs to the same link.
+  href: string
+  // A space follows it.
+  gap: bool
+  join: bool
+
+// "lead": the first paragraph. "p", "h", "li": a paragraph, a heading, a list item.
+// "image": a picture of the page. "link": a link of the page, as a row.
+shape SummaryBlock
+  id: string
+  kind: string
+  n: number
+  marker: string
+  segs: SummarySeg[]
+  src: string
+  alt: string
+  ratio: number
+  href: string
+  title: string
+  host: string
+
+shape SummaryDoc
+  // The response these blocks are of.
+  job: string
+  blocks: SummaryBlock[]
+  total: number
+
+// The page as it was read. `error` is "", or why it cannot be summarized: "unreadable", "empty".
+shape SummaryPage
+  ok: bool
+  error: string
+  detail: string
+  // The page's own picture, "" when it names none.
+  lead: string
+  leadAlt: string
+  leadRatio: number
+  // How many links and pictures were extracted from the page for the on-device model.
+  links: number
+  images: number
+
+// The model's start. `error` is "", "unreadable", "unavailable" or "failed".
+shape SummaryStart
+  ok: bool
+  error: string
+  detail: string
+  // The model's response: `languageModelResponse` reads its text.
+  job: string
+
+shape SummaryDone
+  ok: bool
+
+// Type. The lead is larger than the body; a heading is a section label.
+fn segSize(kind: string): number = kind == "lead" ? 19 : kind == "h" ? 13 : 17
+fn segLine(kind: string): number = kind == "lead" ? 28 : kind == "h" ? 20 : 26
+fn segWeight(kind: string, bold: bool): number = kind == "h" ? 600 : bold ? 700 : kind == "lead" ? 500 : 450
+fn segColor(kind: string): string = kind == "h" ? "color.text-secondary" : "color.text"
+// The width of a space between two words, which are separate boxes.
+fn segSpace(kind: string): number = kind == "lead" ? 5 : kind == "h" ? 4.5 : 4.5
+
+// A block's words. Each is its own box in a row that wraps, so each can come into view alone.
+// A screen reader hears the block's label, not the boxes.
+component SummaryText
+  props
+    block: SummaryBlock
+    revealed: number
+    still: bool
+    open: action
+  derive kind = block.kind
+  view
+    row flex=1 min-width=0 flex-wrap="wrap" align-items="baseline" role="paragraph" aria-label=block.segs.map(s => s.text + (s.gap ? " " : "")).join("")
+      for s in block.segs key=s.id
+        if s.href != ""
+          box opacity=(s.n < revealed ? 1 : 0) filter=segBlur(s.n < revealed, still) translate=segShift(s.n < revealed, still) transition=segMotion(still) margin-right=(s.gap and not s.join ? segSpace(kind) : 0) aria-hidden=true
+            button press=open(s.href) class=Bare padding-right=(s.join and s.gap ? segSpace(kind) : 0) border-bottom-width=1 border-bottom-style="solid" border-bottom-color="color.text-disabled" aria-hidden=true testId=`summary-link-${s.id}`
+              text s.text font-size=segSize(kind) line-height=`${segLine(kind) - 3}px` font-weight=segWeight(kind, true) color="color.text"
+        else if s.code
+          text s.text opacity=(s.n < revealed ? 1 : 0) filter=segBlur(s.n < revealed, still) translate=segShift(s.n < revealed, still) transition=segMotion(still) font-family="ui-monospace" font-size=(segSize(kind) - 2) line-height=`${segLine(kind)}px` color="color.text" margin-right=(s.gap ? segSpace(kind) : 0) aria-hidden=true
+        else
+          text s.text opacity=(s.n < revealed ? 1 : 0) filter=segBlur(s.n < revealed, still) translate=segShift(s.n < revealed, still) transition=segMotion(still) font-size=segSize(kind) line-height=`${segLine(kind)}px` font-weight=segWeight(kind, s.bold) font-style=(s.italic ? "italic" : "normal") letter-spacing=(kind == "h" ? "0.08em" : "-0.01em") text-transform=(kind == "h" ? "uppercase" : "none") color=segColor(kind) margin-right=(s.gap ? segSpace(kind) : 0) aria-hidden=true
+
+// A picture of the page. Its box has its place and size at once; a skeleton shows in it until the
+// picture has loaded, and the picture then fades in over the skeleton. `expired`: a picture that
+// has not loaded by now gives its place up.
+component SummaryPicture
+  props
+    src: string
+    alt: string
+    width: number
+    height: number
+    still: bool
+    expired: bool
+    id: string
+  state loaded = false
+  action shown
+    loaded = true
+  view
+    if loaded or not expired
+      box width=width height=height flex-shrink=0 position="relative" border-radius="radius.xl" overflow="clip" background-color="color.surface-raised" testId=id
+        if not loaded
+          box class=Skeleton role="progressbar" aria-label="Loading picture" testId=`${id}-skeleton`
+            box class=(still ? SkeletonStill : SkeletonShine)
+        image src load=shown opacity=(loaded ? 1 : 0) scale=(loaded or still ? 1 : 1.03) transition=pictureMotion(still) position="absolute" left=0 top=0 width=width height=height object-fit="cover" alt=alt
+
+fn statusStage(step: string, trying: number, asking: bool, hasTokens: bool, beat: number): number = step == "reading" ? 0 : trying > 0 and not hasTokens ? 5 : step == "ready" or asking ? 1 : hasTokens ? 4 : beat == 0 ? 2 : 3
+fn statusLabelFor(stage: number): string = stage == 0 ? "Reading page…" : stage == 1 ? "Analyzing page…" : stage == 2 ? "Summarizing…" : stage == 3 ? "Finding key points…" : stage == 4 ? "Writing summary…" : "Trimming page to fit…"
+fn statusDetailStage(step: string, trying: number): number = step == "reading" ? 0 : trying > 0 ? 2 : 1
+fn statusCounts(links: number, images: number): string = links > 0 and images > 0 ? `${links} ${links == 1 ? "link" : "links"} · ${images} ${images == 1 ? "image" : "images"} · On device` : links > 0 ? `${links} ${links == 1 ? "link" : "links"} · On device` : images > 0 ? `${images} ${images == 1 ? "image" : "images"} · On device` : "On device"
+fn statusDetailFor(stage: number, links: number, images: number): string = stage == 0 ? "Extracting text, images and links" : stage == 2 ? "Shortening context · On device" : statusCounts(links, images)
+
+// One stage slot in the status roller. All stages stay mounted so swapping tool phrases runs a
+// staggered blur-dissolve roll (old phrase blurs and lifts out before the next sharpens in).
+component StatusPhrase
+  props
+    label: string
+    index: number
+    active: number
+    beamX: number
+    still: bool
+  derive shown = index == active
+  derive past = index < active
+  view
+    box class=StatusSlot opacity=(shown ? 1 : 0) filter=statusBlur(shown, still) translate=statusShift(shown, past, still) scale=statusScale(shown, still) transition=statusMotion(shown, still) pointer-events=(shown ? "auto" : "none") aria-hidden=(not shown)
+      text label font-size=17 line-height="24px" font-weight=500 letter-spacing="-0.01em" color="neutral-600"
+      if shown and not still
+        box class=StatusBeamWrap mask-image="linear-gradient(90deg, status.beam-clear 26%, status.beam 50%, status.beam-clear 74%)" translate=`${beamX}px 0px` aria-hidden=true
+          box width=240 height=24 translate=`${0 - beamX}px 0px`
+            text label font-size=17 line-height="24px" font-weight=500 letter-spacing="-0.01em" color="neutral-300"
+
+component StatusDetailSlot
+  props
+    label: string
+    index: number
+    active: number
+    still: bool
+  derive shown = index == active
+  derive past = index < active
+  view
+    box class=StatusDetailSlotBox opacity=(shown ? 1 : 0) filter=statusDetailBlur(shown, still) translate=statusDetailShift(shown, past, still) transition=statusDetailMotion(shown, still) pointer-events=(shown ? "auto" : "none") aria-hidden=(not shown)
+      text label class=TypeXs color="color.text-secondary"
+
+// Live tooling status shown while the page is read and the on-device model prepares its first
+// words. Each stage rolls in through an optical blur-dissolve swap while a masked light beam
+// sweeps across the active phrase at frame rate (which also keeps the wgpu canvas's live capture
+// synchronized while waiting for the model's first tokens). Unmounts the moment words arrive.
+// @ref LLP 0003#motion
+component SummaryStatus
+  props
+    step: string
+    trying: number
+    asking: bool
+    hasTokens: bool
+    links: number
+    images: number
+    still: bool
+  state beat = 0
+  state beamStep = 0
+  task advanceBeat when step == "asked" and not asking and not hasTokens and beat == 0
+    after(2000, nextBeat)
+  task sweepBeam when not still and beamStep < 1800
+    every(frame, stepBeam)
+  action nextBeat
+    beat = 1
+  action stepBeam
+    beamStep = beamStep + 1
+  derive stage = statusStage(step, trying, asking, hasTokens, beat)
+  derive detailStage = statusDetailStage(step, trying)
+  derive label = statusLabelFor(stage)
+  derive detail = statusDetailFor(detailStage, links, images)
+  derive counts = statusCounts(links, images)
+  derive beamX = round(-170 + 380 * ((beamStep % 96) / 96))
+  view
+    column gap="space-1" padding-top="space-1" role="status" aria-label=`${label} ${detail}` testId="summary-status"
+      row align-items="center" gap=8 height=24
+        image "symbol:icon.sparkles" -exact-symbol-effect=(still ? "none" : "breathe") font-size=15 font-weight=600 color="neutral-600" aria-hidden=true flex-shrink=0
+        box position="relative" height=24 flex=1 min-width=0
+          StatusPhrase(label="Reading page…", index=0, active=stage, beamX=beamX, still=still)
+          StatusPhrase(label="Analyzing page…", index=1, active=stage, beamX=beamX, still=still)
+          StatusPhrase(label="Summarizing…", index=2, active=stage, beamX=beamX, still=still)
+          StatusPhrase(label="Finding key points…", index=3, active=stage, beamX=beamX, still=still)
+          StatusPhrase(label="Writing summary…", index=4, active=stage, beamX=beamX, still=still)
+          StatusPhrase(label="Trimming page to fit…", index=5, active=stage, beamX=beamX, still=still)
+      box padding-left=23 height=16
+        box position="relative" height=16 width="100%" testId="summary-status-detail"
+          StatusDetailSlot(label="Extracting text, images and links", index=0, active=detailStage, still=still)
+          StatusDetailSlot(label=counts, index=1, active=detailStage, still=still)
+          StatusDetailSlot(label="Shortening context · On device", index=2, active=detailStage, still=still)
+
+// A link of the page, as the search sheet draws a recent page: the site's icon, the link's name
+// and its host.
+component SummaryLink
+  props
+    block: SummaryBlock
+    icons: string[]
+    shown: bool
+    still: bool
+    last: bool
+    open: action
+  view
+    button press=open(block.href) class=Bare height=60 display="flex" align-items="center" gap=14 padding-left=16 padding-right=14 border-bottom-width=(last ? 0 : 1) border-bottom-style="solid" border-bottom-color="color.border" aria-label=`${block.title}, ${block.host}` testId=`summary-row-${block.id}`
+      box opacity=(shown ? 1 : 0) filter=segBlur(shown, still) translate=segShift(shown, still) transition=segMotion(still) display="flex" flex=1 min-width=0 align-items="center" gap=14
+        Favicon(src=(match first(icons.filter(i => i.startsWith(`${block.host} `))) { case some(i) => i.slice(block.host.length + 1), case none => `https://${block.host}/favicon.ico` }), letter=block.host.slice(0, 1).toUpperCase(), size=22)
+        column flex=1 min-width=0 gap=2
+          text block.title class=TypeBase color="color.text" text-align="left" line-clamp=1
+          text block.host class=TypeXs color="color.text-secondary" text-align="left" line-clamp=1
+        Icon(name="arrow-up-right", size=13, color="color.text-disabled", weight=600)
+
+// A message in the summary's place: no model on this device, or a page that cannot be read.
+component SummaryNotice
+  props
+    icon: string
+    title: string
+    message: string
+    action: string
+    press: action
+  view
+    column class=Group padding="space-5" gap="space-3" align-items="flex-start" testId="summary-notice"
+      Icon(name=icon, size=22, color="color.text-secondary", weight=500)
+      column gap="space-1"
+        text title class=TypeBase font-weight=600 color="color.text" testId="summary-notice-title"
+        text message font-size=15 line-height="21px" font-weight=450 color="color.text-secondary" testId="summary-notice-message"
+      if action != ""
+        button press=press class=Bare height=44 padding-left="space-4" padding-right="space-4" margin-top="space-1" display="flex" align-items="center" border-radius="radius.full" background-color="color.accent" testId="summary-retry"
+          text action font-size=15 font-weight=600 color="color.on-accent"
+
+fn noticeTitle(error: string, reason: string): string = error == "unavailable" ? (reason == "not-enabled" ? "Apple Intelligence is off" : reason == "model-not-ready" ? "The model is not ready yet" : "Summaries are not available") : error == "empty" ? "Not enough to summarize" : error == "unreadable" ? "This page cannot be read" : "The summary stopped"
+fn noticeMessage(error: string, reason: string): string = error == "unavailable" ? (reason == "not-enabled" ? "Turn on Apple Intelligence in Settings. Summaries are written on this device." : reason == "model-not-ready" ? "The device is still preparing its model. Try again in a few minutes." : reason == "os" ? "Summaries need iOS 26 or later, on a device that supports Apple Intelligence." : "Summaries are written on the device, and this device has no model for them.") : error == "empty" ? "This page has too little text." : error == "unreadable" ? "The browser could not read this page's text." : reason == "NotReadableError" ? "The model on this device declined this page." : reason == "NotSupportedError" ? "The model on this device does not support this page's language." : "The model on this device could not finish. Try again."
+
+// The summary sheet below its top row. Its optical rising emergence, refraction and progressive
+// blur are drawn by `summaryGlass` (gpu/src/summary_glass.wgsl) over the live captured subtree.
+component SummarySheet
+  props
+    // "starting": the page is read. "writing": the model writes. "done". "failed": see `error`.
+    phase: string
+    step: string
+    trying: number
+    asking: bool
+    hasTokens: bool
+    error: string
+    reason: string
+    title: string
+    url: string
+    icons: string[]
+    lead: string
+    leadAlt: string
+    leadRatio: number
+    pageLinks: number
+    pageImages: number
+    blocks: SummaryBlock[]
+    revealed: number
+    width: number
+    still: bool
+    open: action
+    retry: action
+  // A picture that has not loaded 12 seconds after the summary ended gives its place up.
+  state expired = false
+  task expire when phase == "done" and not expired
+    after(12000, giveUp)
+  action giveUp
+    expired = true
+  derive links = blocks.filter(b => b.kind == "link")
+  derive body = blocks.filter(b => b.kind != "link")
+  derive linkShown = links.filter(b => b.n < revealed).length > 0
+  view
+    column gap="space-5" padding-top="space-2" testId="summary-sheet"
+      column gap="space-3"
+        row align-items="center" gap=8
+          Favicon(src=(match first(icons.filter(i => i.startsWith(`${hostOf(url)} `))) { case some(i) => i.slice(hostOf(url).length + 1), case none => `https://${hostOf(url)}/favicon.ico` }), letter=initial(url), size=18)
+          text hostOf(url) class=TypeXs color="color.text-secondary" flex=1 min-width=0 line-clamp=1
+          row align-items="center" gap=5
+            Icon(name="sparkles", size=11, color="color.text-secondary", weight=600)
+            text "Summary" class=TypeXs color="color.text-secondary"
+        text (title != "" ? title : hostOf(url)) role="heading" font-size=24 line-height="29px" font-weight=700 letter-spacing="-0.025em" color="color.text" line-clamp=3 testId="summary-title"
+      // The page's own picture comes when the page is read, a moment after the sheet opens. What
+      // is below it moves down on a spring.
+      if lead != "" and phase != "failed"
+        SummaryPicture(src=lead, alt=leadAlt, width=width, height=round(width / max(1.5, min(2.4, leadRatio))), still=still, expired=expired, id="summary-lead")
+      if phase == "failed"
+        SummaryNotice(icon="sparkles", title=noticeTitle(error, reason), message=noticeMessage(error, reason), action=(error == "unavailable" ? "" : "Try Again"), press=retry)
+      else
+        if body.length == 0
+          box -exact-layout-transition=below(still) -exact-exit-animation="fade-out 150ms ease-out both"
+            SummaryStatus(step=step, trying=trying, asking=asking, hasTokens=hasTokens, links=pageLinks, images=pageImages, still=still)
+        else
+          column gap="space-4" -exact-layout-transition=below(still) aria-busy=(phase == "writing") testId="summary-body"
+            for b in body key=b.id
+              if b.kind == "image"
+                box opacity=(b.n < revealed ? 1 : 0) filter=segBlur(b.n < revealed, still) translate=segShift(b.n < revealed, still) transition=segMotion(still)
+                  SummaryPicture(src=b.src, alt=b.alt, width=width, height=round(width / b.ratio), still=still, expired=expired, id=`summary-picture-${b.id}`)
+              else if b.kind == "li"
+                row gap=10 align-items="baseline" padding-left=2
+                  text b.marker opacity=(b.n < revealed ? 1 : 0) filter=segBlur(b.n < revealed, still) translate=segShift(b.n < revealed, still) transition=segMotion(still) min-width=10 font-size=17 line-height="26px" font-weight=600 color="color.text-secondary" aria-hidden=true
+                  SummaryText(block=b, revealed=revealed, still=still, open=open)
+              else
+                box display="flex" margin-top=(b.kind == "h" ? 6 : 0) margin-bottom=(b.kind == "h" ? -6 : 0)
+                  SummaryText(block=b, revealed=revealed, still=still, open=open)
+        if links.length > 0
+          column class=Group opacity=(linkShown ? 1 : 0) transition=(still ? "none" : "opacity 300ms cubic-bezier(0.22, 1, 0.36, 1)") testId="summary-links"
+            for b, i in links key=b.id
+              SummaryLink(block=b, icons=icons, shown=(b.n < revealed), still=still, last=(i == links.length - 1), open=open)
+        if phase == "done"
+          text "Written on this device. Check important facts on the page." class=TypeXs color="color.text-disabled" text-align="center" animation=(still ? "none" : "fade-in 400ms ease-out both") testId="summary-note"

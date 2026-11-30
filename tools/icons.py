@@ -36,6 +36,7 @@ ICONS = {
     "close-all": ("xmark.square", 1.9, '<rect x="3" y="7" width="14" height="14" rx="3"/><path d="M7 3h11a3 3 0 0 1 3 3v11"/><path d="M7.5 11.5l5 5M12.5 11.5l-5 5"/>'),
     "plus": ("plus", 2.4, '<path d="M12 5v14M5 12h14"/>'),
     "minus": ("minus", 2.4, '<path d="M5 12h14"/>'),
+    "stop": ("stop.fill", 0, '<rect x="6" y="6" width="12" height="12" rx="2.5" fill="#000" stroke="none"/>'),
     "checkmark": ("checkmark", 2.4, '<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
 }
 

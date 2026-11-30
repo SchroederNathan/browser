@@ -11,6 +11,7 @@ The browser's chrome follows the Paper file "iOS Browser MVP": a Liquid Glass ba
 search sheet, a page menu, and a tab grid, for iPhone and iPhone Duo.
 
 - `app.contract`, `sheets.contract`, `tabs.contract`, `address.contract`: the views and actions.
+- `summary.contract`, `summary.ts`, `app.ts`: page summaries, written on the device (Apple Intelligence).
 - `app.forma`, `design.contract`, `icons.contract`: the design system.
 - `llp/`: design decisions. Start at `llp/0000-exact-browser.explainer.md`.
 - `TODO.md`: controls that are on screen but do nothing yet.
@@ -25,6 +26,7 @@ bun exact.mjs ios --run    # iOS Simulator
 bun exact.mjs test ios     # iOS tests
 bun exact.mjs test ios tests/pinch.test.contract --touch platform  # two-finger page gesture
 bun exact.mjs test web     # web tests
+bun test tests/summary.test.ts  # the summary's Markdown parser and prompt
 bun tests/desktop-site.mjs --sim <udid>  # check the user agent received by a local site
 ```
 

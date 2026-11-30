@@ -63,6 +63,12 @@ theme
   // The ring of the search field, and the same ring clear, so it can fade.
   field.ring = rgb(163 163 163)  scheme=fixed
   field.ring-clear = rgb(163 163 163 / 0)  scheme=fixed
+  // The band of light that crosses a skeleton, and the same light clear.
+  skeleton.shine = rgb(255 255 255 / 0.72)  scheme=fixed
+  skeleton.shine-clear = rgb(255 255 255 / 0)  scheme=fixed
+  // Alpha mask stops for the sweeping shimmer beam on summary status text.
+  status.beam = rgb(0 0 0 / 1)  scheme=fixed
+  status.beam-clear = rgb(0 0 0 / 0)  scheme=fixed
   // The dark wash over the page behind an open sheet.
   scrim.tint = rgb(0 0 0 / 0.32)  scheme=fixed
   // The close-all alert: the white wash over the grid; the bin's frosted body, its shading, its lip
@@ -120,4 +126,5 @@ icons
   icon.close-all = icon(sf "xmark.square", svg "icons/close-all.svg")
   icon.plus = icon(sf "plus", svg "icons/plus.svg")
   icon.minus = icon(sf "minus", svg "icons/minus.svg")
+  icon.stop = icon(sf "stop.fill", svg "icons/stop.svg")
   icon.checkmark = icon(sf "checkmark", svg "icons/checkmark.svg")

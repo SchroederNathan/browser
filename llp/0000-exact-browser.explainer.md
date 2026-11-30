@@ -22,12 +22,15 @@ Exact Browser is a mobile web browser for iPhone and iPhone Duo. It is an
 | --- | --- |
 | `app.contract` | The root view: pages, the bar, the tab grid, and every action |
 | `sheets.contract` | The search sheet and the page menu |
+| `summary.contract` | The summary sheet: its blocks, its pictures and its skeletons |
 | `tabs.contract` | The `Tab` record, a tab's card, and one page of the tab pager |
 | `address.contract` | Address helpers and a site's icon |
 | `design.contract` | Type, motion and surface styles |
 | `icons.contract` | Draws an icon token by name |
 | `app.forma` | Colour, radius, spacing and icon tokens. `tools/icons.py` writes the icons |
-| `app.ts` | The data module. It answers no source yet |
+| `app.ts` | The data module: it reads a page and asks the device's model for its summary |
+| `summary.ts` | The script that reads a page, the prompt, and the Markdown parser |
+| `assets/summary-glass.wgsl` | The shader for the glass at the bottom of the summary sheet |
 | `modules/apple/PageHatch.swift` | Native code for a page's web view |
 | `app.test.contract` | Behavior tests |
 | `TODO.md` | Controls that are on screen but do nothing yet |
@@ -36,6 +39,7 @@ Exact Browser is a mobile web browser for iPhone and iPhone Duo. It is an
 
 - **The browser's chrome**: the bar, its two sheets, and the tab grid. See LLP 0001.
 - **Pages**: one `iframe` for each tab, in the `persist:browser` partition. See LLP 0001#pages.
+- **Page summaries**: Summarize in the page menu, written by the device's own model. See LLP 0003.
 - **The design system**: `app.forma` and `design.contract`. See LLP 0001#design-system.
 
 ## Constraints
