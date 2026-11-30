@@ -26,11 +26,11 @@ Exact Browser is a mobile web browser for iPhone and iPhone Duo. It is an
 | `tabs.contract` | The `Tab` record, a tab's card, and one page of the tab pager |
 | `address.contract` | Address helpers and a site's icon |
 | `design.contract` | Type, motion and surface styles |
-| `icons.contract` | Draws an icon token by name |
-| `app.forma` | Colour, radius, spacing and icon tokens. `tools/icons.py` writes the icons |
+| `icons.contract` | Draws a native symbol (`symbol:<role>` or `symbol:sf/<name>`) |
+| `app.forma` | Colour, radius and spacing tokens |
 | `app.ts` | The data module: it reads a page and asks the device's model for its summary |
 | `summary.ts` | The script that reads a page, the prompt, and the Markdown parser |
-| `assets/summary-glass.wgsl` | The shader for the glass at the bottom of the summary sheet |
+| `gpu/` | The Rust/wgpu optical progressive-blur and refraction surface (`summaryGlass`) for the summary sheet |
 | `modules/apple/PageHatch.swift` | Native code for a page's web view |
 | `app.test.contract` | Behavior tests |
 | `TODO.md` | Controls that are on screen but do nothing yet |

@@ -1,6 +1,6 @@
 // The Browser Design System in code (Paper: "Browser Design System", Tailwind neutral, Inter, v0.1).
-// Colours, radii, spacing and icons are tokens in app.forma; type, motion and the shared surfaces
-// are the styles here. @ref LLP 0001#design-system
+// Colours, radii and spacing are tokens in app.forma; type, motion and the shared surfaces are the
+// styles here. @ref LLP 0001#design-system
 
 // Type — Inter.
 style TypeDisplay
@@ -43,10 +43,13 @@ style BesideLowercase
 // takes a spring without bounce. A small thing may scale from 0.9; content in a sheet moves
 // 8 points and does not scale.
 
-// The bar's three glass surfaces. One spring moves all of them: the middle surface as it grows
-// into a sheet, and the side buttons as they leave the screen. A surface returns faster than it
-// grows. @ref LLP 0001#one-spring @ref LLP 0001#liquid-glass
-fn chromeSpring(still: bool, sheet: bool): string = still ? "none" : sheet ? "-exact-spring(400, 40, 1)" : "-exact-spring(625, 50, 1)"
+// The bar's three glass surfaces. One curve moves all of them: the middle surface as it grows
+// into a sheet, and the side buttons as they leave the screen. A finite ease-out stops the layout
+// transition and releases its display link cleanly at 270 ms before the search field takes focus
+// and brings up the keyboard, preventing the frame drop caused by UIKit's responder/keyboard work
+// stalling a spring that is still ticking. A surface returns faster than it grows.
+// @ref LLP 0001#one-spring @ref LLP 0001#liquid-glass @ref LLP 0001#sheet-focus
+fn chromeSpring(still: bool, sheet: bool): string = still ? "none" : sheet ? "270ms cubic-bezier(0.32, 0.72, 0, 1)" : "210ms cubic-bezier(0.32, 0.72, 0, 1)"
 
 style BarSurface
   backgroundMaterial="glass"
@@ -125,23 +128,56 @@ style BarFill
   pointer-events="none"
   transition="opacity 220ms ease-out"
 
-// The address in the bar. It is one text through every state, in a holder that the bar's spring
-// carries from the pill to its place in a sheet. On its way to the search field the holder fades
-// late, so the address is seen to arrive; the field's own text fades in after it (`FieldText`).
+// The page loading bar along the bottom edge of the address pill. It spans the pill's full width
+// and is clipped by the pill's capsule corners. A start frame places the fill off the leading edge
+// with no transition, then `translate` sweeps it across as the page loads, reaches 100% on
+// completion, and fades out. Every state writes `transition` explicitly (see `SheetPull`).
+// @ref LLP 0001#load-bar
+fn loadBarTransition(phase: string, still: bool): string = still or phase == "start" or phase == "start-finishing" or phase == "idle" ? "none" : phase == "fading" ? "opacity 180ms ease-out" : phase == "finishing" ? "translate 200ms cubic-bezier(0.22, 1, 0.36, 1)" : "translate 300ms cubic-bezier(0.22, 1, 0.36, 1)"
+
+component LoadBar
+  props
+    phase: string
+    progress: number
+    still: bool
+    width: number
+  derive shown = phase == "start" or phase == "start-finishing" or phase == "idle" ? 0 : max(0, min(1, progress))
+  derive fading = phase == "fading" or phase == "idle"
+  view
+    box role="progressbar" aria-label="Loading page" aria-valuemin=0 aria-valuemax=100 aria-valuenow=round(shown * 100) position="absolute" left=0 bottom=0 width=width height=3 overflow="clip" pointer-events="none" testId="load-bar"
+      box position="absolute" left=0 top=0 width=width height=3 border-radius="radius.full" background-color="color.accent" opacity=(fading ? 0 : 1) translate=`${round((shown - 1) * 1000) / 10}% 0px` transition=loadBarTransition(phase, still) testId="load-bar-fill"
+
+// The address in the bar. It is one text through every state, in a holder that the bar's curve
+// carries from the pill to its place in a sheet. On its way to editing the current address, the
+// holder fades out cleanly (`AddressAway`) as the field's full address fades in (`FieldText`),
+// finishing before the field takes focus. When opening a blank new tab (`AddressDismiss`), the
+// current page's address fades out in place instead of flying into the blank field.
 // The text itself blurs out for the tab grid, as a picture does. @ref LLP 0001#address-flight
 style AddressHere
   display="flex"
   min-width=0
-  -exact-layout-transition="-exact-spring(300, 30, 1)"
+  -exact-layout-transition="210ms cubic-bezier(0.32, 0.72, 0, 1)"
   opacity=1
-  transition="opacity 220ms cubic-bezier(0.22, 1, 0.36, 1)"
+  transition="opacity 180ms cubic-bezier(0.22, 1, 0.36, 1)"
 
 style AddressAway
   display="flex"
   min-width=0
-  -exact-layout-transition="-exact-spring(300, 30, 1)"
+  -exact-layout-transition="270ms cubic-bezier(0.32, 0.72, 0, 1)"
   opacity=0
-  transition="opacity 120ms ease-out 130ms"
+  transition="opacity 90ms ease-out 80ms"
+
+style AddressPresent
+  display="flex"
+  min-width=0
+  opacity=1
+  transition="opacity 180ms cubic-bezier(0.22, 1, 0.36, 1)"
+
+style AddressDismiss
+  display="flex"
+  min-width=0
+  opacity=0
+  transition="opacity 90ms ease-out"
 
 style AddressIn
   font-size=17
@@ -167,10 +203,11 @@ keyframes rise-in
   from opacity=0 translate="0px 8px"
 
 // A sheet's content: its top row, and what is below it. Each waits a moment for the surface,
-// rises 8 points as it fades in, and leaves at once. What is below the row also changes when the
-// page menu becomes the search sheet. `SheetShell` holds both and fades them out with the sheet.
+// rises 8 points as it fades in, and leaves at once. Finishes before `focusField` brings up the
+// keyboard. What is below the row also changes when the page menu becomes the search sheet.
+// `SheetShell` holds both and fades them out with the sheet.
 style SheetContent
-  animation="rise-in 300ms 40ms cubic-bezier(0.22, 1, 0.36, 1) both"
+  animation="rise-in 210ms 20ms cubic-bezier(0.22, 1, 0.36, 1) both"
   -exact-exit-animation="fade-out 120ms ease-out both"
 
 style SheetShell
@@ -180,9 +217,15 @@ style Fade
   animation="fade-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both"
   -exact-exit-animation="fade-out 120ms ease-out both"
 
-// The search field's text. It waits for the address to arrive from the pill or the page menu.
+// The search field's text. When editing the current address it waits for the pill's address to
+// arrive and crossfades in cleanly before focus; when opening a blank new tab it appears right
+// with the sheet content.
 style FieldText
-  animation="fade-in 180ms 220ms cubic-bezier(0.22, 1, 0.36, 1) both"
+  animation="fade-in 110ms 120ms cubic-bezier(0.22, 1, 0.36, 1) both"
+  -exact-exit-animation="fade-out 120ms ease-out both"
+
+style FieldTextBlank
+  animation="fade-in 150ms 30ms cubic-bezier(0.22, 1, 0.36, 1) both"
   -exact-exit-animation="fade-out 120ms ease-out both"
 
 // The top row of a sheet: at rest in the page menu, and with the field's ring in the search
@@ -235,7 +278,7 @@ style ScrimIn
   background-color="scrim.tint"
   opacity=1
   pointer-events="none"
-  transition="opacity 300ms cubic-bezier(0.22, 1, 0.36, 1)"
+  transition="opacity 240ms cubic-bezier(0.22, 1, 0.36, 1)"
 
 style ScrimOut
   position="absolute"

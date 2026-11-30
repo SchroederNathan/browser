@@ -25,7 +25,8 @@ These come from the request. `[confirmed]` Nathan Schroeder, 2026-11-25.
 1. The bar's buttons and containers, and the sheets' backgrounds, are Liquid Glass.
 2. A press on the address pill morphs the pill into the search sheet. The address moves to the
    field, the field takes focus, and all of its text is selected.
-3. A press on the up chevron morphs the pill into the page menu in the same way.
+3. A press on the three-line menu icon at the left of the address pill morphs the pill into the
+   page menu in the same way.
 4. While a sheet grows, the two side buttons leave the screen, each on its own side. They use the
    same animation value as the sheet.
 5. The tabs button shows the two most recent tabs.
@@ -96,6 +97,17 @@ Schroeder, 2026-11-26.
 35. The trash can has a trash can's shape, with shading and a blur like the recording's, and none
     of its lines are cut off. The danger red is vivid, not washed out. Nathan Schroeder, 2026-11-27.
 
+These come from the request of 2026-11-29. `[confirmed]` Nathan Schroeder, 2026-11-29.
+
+36. The browse bar's outer right control is a plus that opens a new tab. The address pill has a
+    three-line menu control on its left and a refresh control on its right. These controls have
+    touch targets with hit slop.
+
+These come from the request of 2026-11-30. `[confirmed]` Nathan Schroeder, 2026-11-30.
+
+37. Refreshing the page shows a loading bar along the bottom edge of the searchbar container,
+    spanning its entire width.
+
 ## Design system
 
 The Paper page "Browser Design System" (Tailwind neutral, Inter, v0.1) gives a palette, eight
@@ -104,9 +116,10 @@ semantic roles, five type sizes, six radii and seven spacing steps. `[observed]`
 - `app.forma` holds the palette, the roles, the radii and the spacing as tokens. A view names a
   token (`color="color.text"`), not a value.
 - `design.contract` holds type, motion and surface styles. A view takes one with `class=`.
-- An icon is a token in `app.forma` (`icon.lock`): an SF Symbol on Apple (requirement 12), and the
-  Paper file's own path as an SVG on every other host. `tools/icons.py` writes the tokens and the
-  SVG files. `icons.contract` draws one by name, sized as a font size.
+- Icons are native symbols drawn through `icons.contract`, sized as a font size (requirement 12):
+  Exact's built-in symbol roles (`symbol:<role>`, which draw SF Symbols on Apple and tinted outlines
+  elsewhere) wherever a role exists, and direct Apple SF Symbols (`symbol:sf/<name>`) otherwise.
+  No custom SVG icons or `app.forma` icon tokens are shipped.
 - `assets/fonts/InterVariable.ttf` is Inter, under the SIL Open Font License.
 
 *Agent decision.* Every colour token is `scheme=fixed`. The design has a light scheme only. A dark
@@ -131,9 +144,9 @@ Motion follows "4 principles of transition" (requirement 16). The values are in 
 | Principle | Here |
 | --- | --- |
 | Duration follows size and frequency | An icon or label takes 150 to 220 ms. The frequently used tab flight takes 260 ms, with no separate trailing grid animation. |
-| An entrance is longer than its exit | A picture blurs in over 220 ms and out over 150 ms. Sheet content enters over 300 ms and leaves over 120 ms. The scrim enters over 300 ms and leaves over 200 ms. Chrome grows on `-exact-spring(400, 40, 1)` and returns on `-exact-spring(625, 50, 1)`. |
-| Entrances and exits ease out | Entrances use `cubic-bezier(0.22, 1, 0.36, 1)`, the article's smooth ease-out. Exits use `ease-out`. |
-| A morph settles without bounce | The chrome springs are critically damped in both directions. |
+| An entrance is longer than its exit | A picture blurs in over 220 ms and out over 150 ms. Sheet content enters over 210 ms (after a 20 ms delay) and leaves over 120 ms. The scrim enters over 240 ms and leaves over 200 ms. Chrome grows over `270ms cubic-bezier(0.32, 0.72, 0, 1)` and returns over `210ms cubic-bezier(0.32, 0.72, 0, 1)`. |
+| Entrances and exits ease out | Entrances use `cubic-bezier(0.22, 1, 0.36, 1)` or the iOS sheet curve `cubic-bezier(0.32, 0.72, 0, 1)`. Exits use `ease-out` or the shorter sheet curve. |
+| A morph settles without bounce | Both chrome transition curves settle without overshoot and finish cleanly before keyboard focus runs. |
 | Scale follows size, inversely | A picture, the smallest thing, scales from 0.9. Sheet content does not scale. |
 | Movement shows where a thing comes from | Sheet content rises 8 points. A sheet grows out of the pill that opens it, and a page shrinks into its own card. |
 
@@ -196,6 +209,10 @@ judgment. `[observed]` Both cards can be seen over a white page and over a dark 
 
 The grid uses the same outer footprint and button diameter as browsing; only the middle pill changes width. The grid has no top or bottom gradient.
 
+In the browse state the outer right control is a plus for a new tab. The middle pill keeps the
+address between a menu control on the left and a reload control on the right. In the tab grid the
+middle plus and the outer check mark keep their existing jobs.
+
 Values are from the Paper screens. `[observed]`
 
 | Layout | Bar | Sheet |
@@ -211,6 +228,40 @@ radius, and the bottom corners are never on screen.
 the page menu shows `min(640, height - 74)`, and neither shows more than the full height (see
 "Sheet height"). Both give the Paper heights on the iPhone frame
 (640) and on the folded frame (560 and 604).
+
+## Load bar
+
+While the active tab refreshes or loads a page, `LoadBar` (`design.contract`) sits along the bottom
+edge of the middle address pill across its entire width (`left=0`, `bottom=0`, `width=midW`,
+`height=3`, requirement 37). The middle surface's `overflow="clip"` clips the bar to the pill's
+capsule corners. It mounts only in the browse state (`not open and not inTabs`) while the active
+tab is not idle, and carries `pointer-events="none"` so it never intercepts taps on the bar's
+controls.
+
+Each tab keeps its own `loadPhase` (`idle`, `start`, `start-finishing`, `loading`, `finishing`,
+`fading`), `loadProgress`, `loadForced`, `loadNav`, and `loadStep` (`tabs.contract`):
+
+- An explicit refresh (`reloadPage` from the bar or page menu, or `toggleDesktopSite`) enters
+  `start` immediately with `loadForced=true` so feedback begins on press.
+- `navigate` (`started`) binds `navigationId` or starts a new load; HTTP redirects with the same
+  `navigationId` keep moving forward instead of resetting.
+- One frame (`16 ms`) after `start`, `loadKick` enters `loading` (`0.22`) so `translate` glides
+  smoothly from off the leading edge (`-100%`). `currententrychange` (`moved`) with `loading=true`
+  advances to at least `0.68`, and `loadTrickle` gently approaches `0.90` on slow responses.
+- `navigatesuccess` (`arrived`) enters `finishing` (`1.0`, `200 ms` ease-out), then `fading`
+  (`opacity` to `0` over `180 ms`), then `idle`. A fast cached refresh that finishes during `start`
+  passes through `start-finishing` so it still sweeps across from `0%` to `100%`; a same-document
+  navigation (`loadForced=false`) that finishes in the same frame returns straight to `idle`.
+- `navigateerror` (`loadFailed`) ignores stale `AbortError`s from superseded navigations and fades
+  or clears active loads so the bar never sticks. If a reload is never confirmed by a `navigate`
+  event (`loadNav == 0`, as on a cross-origin or CSP-blocked web iframe), `loadFallback` finishes
+  it on web or fades it out on native so the bar never stays on screen.
+- Switching tabs settles background tabs out of transient finish/fade phases. With Reduce Motion,
+  `LoadBar` sets `transition="none"` in every state.
+
+*Agent decision.* The bar is 3 points tall in `color.accent` (`neutral-900`) with a rounded leading
+end (`radius.full`), and uses `translate` inside an `overflow="clip"` track so the fill glides
+without deforming its leading cap or triggering layout.
 
 ## Sheets
 
@@ -248,15 +299,24 @@ Copy Link and Reload buttons were under the rail.
 
 ### Sheet focus
 
-The search field takes focus 250 ms after the sheet starts to grow (the task `focusField`), when
-the surface's spring is almost at rest (requirement 23). The field has no `autofocus`.
+The search field takes focus 295 ms after the sheet starts to grow (the task `focusField`), right
+after the 270 ms layout transition finishes and releases its display link (requirement 23). The
+field has no `autofocus`. When the field already holds text (`draft != ""`), `focusAddress` calls
+`selectText("address")` directly (which both focuses and selects); otherwise it calls
+`focus("address")`.
 
 `[observed]` When the press that opened the sheet also focused the field, the simulator drew no
-frame of the spring until the keyboard was ready: for 5 frames at 30 frames a second, and for 13
-frames the first time the keyboard came up, the pill's glass was not drawn and nothing moved. Then
-the sheet appeared together with the keyboard. With the focus 100 ms after the press the spring
-stopped part of the way. With 250 ms the sheet grows as the page menu does, and the keyboard
-follows it.
+frame of the growth until the keyboard was ready: for 5 frames at 30 frames a second, and for 13+
+frames the first time the keyboard came up. With a `-exact-spring(400, 40, 1)` layout transition
+and focus at 250 ms, the sheet was still ~28 points short of its resting height and `FieldText`
+(220–400 ms) had just begun fading in when `focus("address")` ran. UIKit's `becomeFirstResponder()`
+and `keyboardWillChangeFrame` stalled Exact's main-thread layout-transition display link for
+~45–100 ms warm (3–5 dropped frames, freezing the rising sheet and text swap for ~8 consecutive
+60 fps frames) and 334–682 ms cold (19–59 dropped frames). Switching `chromeSpring` to a finite
+270 ms `cubic-bezier(0.32, 0.72, 0, 1)` curve, finishing `AddressAway` / `FieldText` /
+`SheetContent` / `ScrimIn` by 240 ms, reserving `keyboard` in `SheetShell` from frame 0, and
+running `focusField` at 295 ms eliminated the mid-transition frame drops (0 missed frames on the
+app display link across cold new tab, warm new tab, warm URL edit, and page menu → search).
 
 `[observed]` In the first frame after a press that opens either sheet, the pill's glass is not
 drawn. The frame is there with one class and with one tint on the surface, so it is not a style
@@ -268,7 +328,11 @@ A sheet's height depends on the keyboard's height: the search sheet at rest is t
 field and the recent entries above the keyboard. The focus comes
 after the sheet grows, so the sheet needs the height before the keyboard is up. `keyboards` keeps
 the height last seen at each screen size, as "WxH height", and `keyboard` reads it. Before the
-first time at a screen size the height is 336 points, the Paper iPhone frame's.
+first time at a screen size the height is 301 points, matching iOS 26/27's compact `webSearch`
+keyboard with `autocorrect="off"` on iPhone Pro (so the first launch does not jump down 35 points
+when the keyboard reports 301). While the search sheet is at rest (`not sheetTall`), `SheetShell`
+and its scroller reserve `keyboard` from frame 0 rather than waiting for `viewport.keyboardHeight`,
+so keyboard arrival triggers zero layout mutations (`+0 −0 ~0`).
 
 `[observed]` On the unfolded iPhone Duo, with 336 points for a keyboard that is lower, the sheet
 grew to one place and then moved down when the keyboard came. `[observed]` On the folded Duo the
@@ -369,11 +433,16 @@ strong, so the layer is a dark overlay only. `[confirmed]` Nathan Schroeder, 202
 
 The address is one `text` in the middle surface through every state, in a holder. The holder's
 parent row changes place with the state: centred in the pill, centred in the page menu's top row,
-and at the field's text in the search sheet. The row follows the bar's layout transition as
-its inset changes, and the holder moves within it. Otherwise the address jumps down and right
-on the first frame while the pill is still collapsed. On the way to the search field the holder
-fades after 130 ms (`AddressAway`), and the field's own text, which is the full address, fades in after 220 ms
-(`FieldText`): the address is seen to arrive before the field's text takes its place. For the tab
+and at the field's text when editing the current address in the search sheet. The row follows the
+bar's layout transition as its inset changes, and the holder moves within it. Otherwise the address
+jumps down and right on the first frame while the pill is still collapsed. On the way to editing
+the current address (`not composing`), the holder fades from 80 to 170 ms (`AddressAway`), and the
+field's own text, which is the full address, fades in from 120 to 230 ms (`FieldText`): the address
+is seen to arrive and crossfade smoothly before `focusField` runs at 295 ms. When opening a blank
+new tab (`composing`), the current page's address stays at the pill's slot and fades out over 90 ms
+(`AddressDismiss`) while the blank field's placeholder enters with the sheet (`FieldTextBlank`,
+30–180 ms), instead of flying the current tab's URL into the new tab's blank field. The lock icon
+unmounts directly without a fading ghost so the moving address never crosses over it. For the tab
 grid the text itself blurs out as the plus blurs in.
 
 `[observed]` A `filter` animates as a transition and not in `keyframes`. So content that blurs and
@@ -484,7 +553,7 @@ card. `flight` says where it is. `Fly` moves scale and translation together on t
 260 ms ease-out in either direction. Reduce Motion fades the grid instead and does not wait for capture.
 
 `flyX`, `flyY` and `flyScale` return to the whole screen when a flight ends, so the next snapshot
-starts over its page. A press on the pill or the chevron does nothing while the tabs button waits
+starts over its page. A press on the pill or one of its controls does nothing while the tabs button waits
 for the snapshot: `[observed]` on the web host that press opened a sheet over the grid that was
 about to show, and an address entered there left the grid over the page.
 

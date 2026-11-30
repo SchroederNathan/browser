@@ -1,0 +1,51 @@
+test "refreshing from the bar and page menu shows a full-width loading bar and clears on completion" on ios
+  tap "bar-middle"
+  type "address" "FIXTURE_ORIGIN/page"
+  type "address" key "Enter"
+  clock until state tabs.0.title == "v1" within 15000
+  clock +600
+  clock settle
+  expect state tabs.0.loadPhase == "idle"
+  expect tree missing "load-bar"
+
+  tap "bar-reload"
+  expect state tabs.0.loadPhase == "start"
+  expect tree has "load-bar"
+  expect layout "load-bar" left == layout "bar-middle-surface" left within 1
+  expect layout "load-bar" right == layout "bar-middle-surface" right within 1
+  expect layout "load-bar" bottom == layout "bar-middle-surface" bottom within 1
+  clock +40
+  expect state tabs.0.loadPhase == "loading"
+  expect tree has "load-bar"
+  tap "bar-middle"
+  expect state sheet == "search"
+  expect tree missing "load-bar"
+  tap "scrim"
+  expect state sheet == "none"
+  expect tree has "load-bar"
+  clock until state tabs.0.title == "v2" within 15000
+  clock +600
+  clock settle
+  expect state tabs.0.loadPhase == "idle"
+  expect tree missing "load-bar"
+
+  tap "bar-menu"
+  clock settle
+  tap "menu-reload"
+  expect state sheet == "none"
+  expect tree has "load-bar"
+  clock +40
+  expect state tabs.0.loadPhase == "loading"
+  clock until state tabs.0.title == "v3" within 15000
+  clock +600
+  clock settle
+  expect state tabs.0.loadPhase == "idle"
+  expect tree missing "load-bar"
+
+  tap "bar-reload"
+  expect tree has "load-bar"
+  clock until state tabs.0.title == "v4" within 15000
+  clock +600
+  clock settle
+  expect state tabs.0.loadPhase == "idle"
+  expect tree missing "load-bar"

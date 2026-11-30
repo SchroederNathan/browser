@@ -187,7 +187,7 @@ component SummaryStatus
   view
     column gap="space-1" padding-top="space-1" role="status" aria-label=`${label} ${detail}` testId="summary-status"
       row align-items="center" gap=8 height=24
-        image "symbol:icon.sparkles" -exact-symbol-effect=(still ? "none" : "breathe") font-size=15 font-weight=600 color="neutral-600" aria-hidden=true flex-shrink=0
+        image "symbol:sparkles" -exact-symbol-effect=(still ? "none" : "breathe") font-size=15 font-weight=600 color="neutral-600" aria-hidden=true flex-shrink=0
         box position="relative" height=24 flex=1 min-width=0
           StatusPhrase(label="Reading page…", index=0, active=stage, beamX=beamX, still=still)
           StatusPhrase(label="Analyzing page…", index=1, active=stage, beamX=beamX, still=still)
@@ -218,19 +218,19 @@ component SummaryLink
         column flex=1 min-width=0 gap=2
           text block.title class=TypeBase color="color.text" text-align="left" line-clamp=1
           text block.host class=TypeXs color="color.text-secondary" text-align="left" line-clamp=1
-        Icon(name="arrow-up-right", size=13, color="color.text-disabled", weight=600)
+        Icon(symbol="symbol:sf/arrow.up.forward", size=13, color="color.text-disabled", weight=600)
 
 // A message in the summary's place: no model on this device, or a page that cannot be read.
 component SummaryNotice
   props
-    icon: string
+    symbol: string
     title: string
     message: string
     action: string
     press: action
   view
     column class=Group padding="space-5" gap="space-3" align-items="flex-start" testId="summary-notice"
-      Icon(name=icon, size=22, color="color.text-secondary", weight=500)
+      Icon(symbol=symbol, size=22, color="color.text-secondary", weight=500)
       column gap="space-1"
         text title class=TypeBase font-weight=600 color="color.text" testId="summary-notice-title"
         text message font-size=15 line-height="21px" font-weight=450 color="color.text-secondary" testId="summary-notice-message"
@@ -283,7 +283,7 @@ component SummarySheet
           Favicon(src=(match first(icons.filter(i => i.startsWith(`${hostOf(url)} `))) { case some(i) => i.slice(hostOf(url).length + 1), case none => `https://${hostOf(url)}/favicon.ico` }), letter=initial(url), size=18)
           text hostOf(url) class=TypeXs color="color.text-secondary" flex=1 min-width=0 line-clamp=1
           row align-items="center" gap=5
-            Icon(name="sparkles", size=11, color="color.text-secondary", weight=600)
+            Icon(symbol="symbol:sparkles", size=11, color="color.text-secondary", weight=600)
             text "Summary" class=TypeXs color="color.text-secondary"
         text (title != "" ? title : hostOf(url)) role="heading" font-size=24 line-height="29px" font-weight=700 letter-spacing="-0.025em" color="color.text" line-clamp=3 testId="summary-title"
       // The page's own picture comes when the page is read, a moment after the sheet opens. What
@@ -291,7 +291,7 @@ component SummarySheet
       if lead != "" and phase != "failed"
         SummaryPicture(src=lead, alt=leadAlt, width=width, height=round(width / max(1.5, min(2.4, leadRatio))), still=still, expired=expired, id="summary-lead")
       if phase == "failed"
-        SummaryNotice(icon="sparkles", title=noticeTitle(error, reason), message=noticeMessage(error, reason), action=(error == "unavailable" ? "" : "Try Again"), press=retry)
+        SummaryNotice(symbol="symbol:sparkles", title=noticeTitle(error, reason), message=noticeMessage(error, reason), action=(error == "unavailable" ? "" : "Try Again"), press=retry)
       else
         if body.length == 0
           box -exact-layout-transition=below(still) -exact-exit-animation="fade-out 150ms ease-out both"
