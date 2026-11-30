@@ -61,7 +61,7 @@ Private tabs work: the left page of the pager above the tab grid (`app.contract`
 
 ## Pages
 
-- [ ] Show load progress and a load error. `navigateerror` has no handler now.
+- [ ] Show a load error page or banner when a load fails (`navigateerror` currently clears the load progress bar).
 - [ ] Before iOS 26, a page's fixed bottom content stays under the bar. On iOS 26 and later it sits
   above the bar (`modules/apple/PageHatch.swift`).
 - [ ] Downloads. A frame reports one with `download=`; there is no handler now.

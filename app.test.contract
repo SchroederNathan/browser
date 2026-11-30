@@ -377,3 +377,35 @@ test "Done after closing the last tab opens a new address field"
   tap "bar-right"
   expect state composing == true
   expect state sheet == "search"
+
+test "reloading a page shows a full-width loading bar along the bottom of the address pill" on ios
+  tap "bar-reload"
+  expect state tabs.0.loadPhase == "start"
+  expect tree has "load-bar"
+  expect layout "load-bar" left == layout "bar-middle-surface" left within 1
+  expect layout "load-bar" right == layout "bar-middle-surface" right within 1
+  expect layout "load-bar" bottom == layout "bar-middle-surface" bottom within 1
+  clock +40
+  expect state tabs.0.loadPhase != "start"
+  tap "bar-middle"
+  expect state sheet == "search"
+  expect tree missing "load-bar"
+  tap "scrim"
+  expect state sheet == "none"
+  clock +600
+  clock settle
+
+test "reloading a cross-origin web frame settles without leaving the loading bar stuck" on web
+  tap "bar-reload"
+  clock +1500
+  clock settle
+  expect state tabs.0.loadPhase == "idle"
+  expect tree missing "load-bar"
+  tap "bar-menu"
+  clock settle
+  tap "menu-reload"
+  expect state sheet == "none"
+  clock +1500
+  clock settle
+  expect state tabs.0.loadPhase == "idle"
+  expect tree missing "load-bar"

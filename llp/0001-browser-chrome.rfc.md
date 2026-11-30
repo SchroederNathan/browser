@@ -103,6 +103,11 @@ These come from the request of 2026-11-29. `[confirmed]` Nathan Schroeder, 2026-
     three-line menu control on its left and a refresh control on its right. These controls have
     touch targets with hit slop.
 
+These come from the request of 2026-11-30. `[confirmed]` Nathan Schroeder, 2026-11-30.
+
+37. Refreshing the page shows a loading bar along the bottom edge of the searchbar container,
+    spanning its entire width.
+
 ## Design system
 
 The Paper page "Browser Design System" (Tailwind neutral, Inter, v0.1) gives a palette, eight
@@ -223,6 +228,40 @@ radius, and the bottom corners are never on screen.
 the page menu shows `min(640, height - 74)`, and neither shows more than the full height (see
 "Sheet height"). Both give the Paper heights on the iPhone frame
 (640) and on the folded frame (560 and 604).
+
+## Load bar
+
+While the active tab refreshes or loads a page, `LoadBar` (`design.contract`) sits along the bottom
+edge of the middle address pill across its entire width (`left=0`, `bottom=0`, `width=midW`,
+`height=3`, requirement 37). The middle surface's `overflow="clip"` clips the bar to the pill's
+capsule corners. It mounts only in the browse state (`not open and not inTabs`) while the active
+tab is not idle, and carries `pointer-events="none"` so it never intercepts taps on the bar's
+controls.
+
+Each tab keeps its own `loadPhase` (`idle`, `start`, `start-finishing`, `loading`, `finishing`,
+`fading`), `loadProgress`, `loadForced`, `loadNav`, and `loadStep` (`tabs.contract`):
+
+- An explicit refresh (`reloadPage` from the bar or page menu, or `toggleDesktopSite`) enters
+  `start` immediately with `loadForced=true` so feedback begins on press.
+- `navigate` (`started`) binds `navigationId` or starts a new load; HTTP redirects with the same
+  `navigationId` keep moving forward instead of resetting.
+- One frame (`16 ms`) after `start`, `loadKick` enters `loading` (`0.22`) so `translate` glides
+  smoothly from off the leading edge (`-100%`). `currententrychange` (`moved`) with `loading=true`
+  advances to at least `0.68`, and `loadTrickle` gently approaches `0.90` on slow responses.
+- `navigatesuccess` (`arrived`) enters `finishing` (`1.0`, `200 ms` ease-out), then `fading`
+  (`opacity` to `0` over `180 ms`), then `idle`. A fast cached refresh that finishes during `start`
+  passes through `start-finishing` so it still sweeps across from `0%` to `100%`; a same-document
+  navigation (`loadForced=false`) that finishes in the same frame returns straight to `idle`.
+- `navigateerror` (`loadFailed`) ignores stale `AbortError`s from superseded navigations and fades
+  or clears active loads so the bar never sticks. If a reload is never confirmed by a `navigate`
+  event (`loadNav == 0`, as on a cross-origin or CSP-blocked web iframe), `loadFallback` finishes
+  it on web or fades it out on native so the bar never stays on screen.
+- Switching tabs settles background tabs out of transient finish/fade phases. With Reduce Motion,
+  `LoadBar` sets `transition="none"` in every state.
+
+*Agent decision.* The bar is 3 points tall in `color.accent` (`neutral-900`) with a rounded leading
+end (`radius.full`), and uses `translate` inside an `overflow="clip"` track so the fill glides
+without deforming its leading cap or triggering layout.
 
 ## Sheets
 

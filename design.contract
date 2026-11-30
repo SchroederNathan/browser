@@ -128,6 +128,25 @@ style BarFill
   pointer-events="none"
   transition="opacity 220ms ease-out"
 
+// The page loading bar along the bottom edge of the address pill. It spans the pill's full width
+// and is clipped by the pill's capsule corners. A start frame places the fill off the leading edge
+// with no transition, then `translate` sweeps it across as the page loads, reaches 100% on
+// completion, and fades out. Every state writes `transition` explicitly (see `SheetPull`).
+// @ref LLP 0001#load-bar
+fn loadBarTransition(phase: string, still: bool): string = still or phase == "start" or phase == "start-finishing" or phase == "idle" ? "none" : phase == "fading" ? "opacity 180ms ease-out" : phase == "finishing" ? "translate 200ms cubic-bezier(0.22, 1, 0.36, 1)" : "translate 300ms cubic-bezier(0.22, 1, 0.36, 1)"
+
+component LoadBar
+  props
+    phase: string
+    progress: number
+    still: bool
+    width: number
+  derive shown = phase == "start" or phase == "start-finishing" or phase == "idle" ? 0 : max(0, min(1, progress))
+  derive fading = phase == "fading" or phase == "idle"
+  view
+    box role="progressbar" aria-label="Loading page" aria-valuemin=0 aria-valuemax=100 aria-valuenow=round(shown * 100) position="absolute" left=0 bottom=0 width=width height=3 overflow="clip" pointer-events="none" testId="load-bar"
+      box position="absolute" left=0 top=0 width=width height=3 border-radius="radius.full" background-color="color.accent" opacity=(fading ? 0 : 1) translate=`${round((shown - 1) * 1000) / 10}% 0px` transition=loadBarTransition(phase, still) testId="load-bar-fill"
+
 // The address in the bar. It is one text through every state, in a holder that the bar's curve
 // carries from the pill to its place in a sheet. On its way to editing the current address, the
 // holder fades out cleanly (`AddressAway`) as the field's full address fades in (`FieldText`),
