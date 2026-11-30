@@ -3,7 +3,7 @@
 // @ref LLP 0001#sheets
 use Icon from "./icons.contract"
 use Favicon, hostOf, initial, isAddress, shortAddress, faviconOf from "./address.contract"
-use TypeBase, TypeXs, Group, Bare, FieldText, PictureIn, PictureOut, FieldResting, FieldEditing, LeadingIn, LeadingOut, TrailingIn, TrailingOut from "./design.contract"
+use TypeBase, TypeXs, Group, Bare, FieldText, FieldTextBlank, PictureIn, PictureOut, FieldResting, FieldEditing, LeadingIn, LeadingOut, TrailingIn, TrailingOut from "./design.contract"
 
 // The top row of both sheets. It is one row through both, so a press on the address in the page
 // menu turns the menu into the search sheet without a cut: Back and Forward leave to the leading
@@ -13,6 +13,7 @@ component SheetField
   props
     // "search": the row is the field. "menu": it holds the page menu's controls.
     mode: string
+    composing: bool
     draft: string
     canGoBack: bool
     canGoForward: bool
@@ -33,7 +34,7 @@ component SheetField
         button press=goForward disabled=(not canGoForward) class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Forward" testId="menu-forward"
           Icon(name="forward", size=17, color=(canGoForward ? "color.text" : "color.text-disabled"), weight=600)
       if editing
-        row class=FieldText position="absolute" left=18 right=50 top=0 height=52 align-items="center"
+        row class=(composing ? FieldTextBlank : FieldText) position="absolute" left=18 right=50 top=0 height=52 align-items="center"
           input id="address" value=draft input=edit submit=submit
             placeholder="Search or enter address" aria-label="Search or enter address" testId="address"
             flex=1 min-width=0 height=52 border="none" background-color="transparent" color="color.text" caret-color="color.accent"

@@ -7,7 +7,7 @@ use hostOf, isAddress, addressOf, shortAddress from "./address.contract"
 use BrowserTab, TabPage, TabCard, newTab from "./tabs.contract"
 use SheetField, SearchSheet, MenuSheet from "./sheets.contract"
 use BinCard, CloseAllAlert from "./close-all.contract"
-use Fly, SheetContent, SheetShell, Fade, BarSurface, chromeSpring, SheetPull, PictureIn, PictureOut, BarFill, AddressHere, AddressAway, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, gridEnter, gridExit, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare from "./design.contract"
+use Fly, SheetContent, SheetShell, BarSurface, chromeSpring, SheetPull, PictureIn, PictureOut, BarFill, AddressHere, AddressAway, AddressPresent, AddressDismiss, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, gridEnter, gridExit, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare from "./design.contract"
 
 font "Inter"
   100 900 = "assets/fonts/InterVariable.ttf"
@@ -39,7 +39,7 @@ shape Viewport
   safeAreaLeft: number
   safeAreaRight: number
 
-fn heightOf(text: string): number = match parseNumber(text) { case some(n) => n, case none => 336 }
+fn heightOf(text: string): number = match parseNumber(text) { case some(n) => n, case none => 301 }
 fn shotPath(id: string, n: number): string = `app:/cache/tab-${id}-${n % 2}.png`
 
 component ExactBrowser
@@ -116,11 +116,12 @@ component ExactBrowser
   derive regular = w >= 600
   derive portrait = h >= w
   // The keyboard's height, known before the keyboard is up, so a sheet grows to its place once.
-  // It is the height last seen at this screen size, and 336 points before the first.
+  // It is the height last seen at this screen size, and 301 points before the first (the iOS
+  // webSearch keyboard with autocorrect off).
   // @ref LLP 0001#keyboard-height
   derive screenKey = `${w}x${h} `
   derive keyboardUp = viewport.keyboardHeight >= 120
-  derive keyboardSeen = match first(keyboards.filter(k => k.startsWith(screenKey))) { case some(k) => heightOf(k.slice(screenKey.length)), case none => 336 }
+  derive keyboardSeen = match first(keyboards.filter(k => k.startsWith(screenKey))) { case some(k) => heightOf(k.slice(screenKey.length)), case none => 301 }
   derive keyboard = keyboardUp ? viewport.keyboardHeight : keyboardSeen
 
   derive open = sheet != "none"
@@ -200,11 +201,12 @@ component ExactBrowser
     after(30, rise)
   task land when flight == "down" or flight == "up" key=flight
     after(280, landed)
-  // The field takes focus after the sheet has grown (`BarGrow` is almost at rest after 250 ms):
-  // bringing the keyboard up stops the frames of a spring that is still moving.
+  // The field takes focus right after the sheet's 270 ms layout transition finishes and releases
+  // its display link: bringing the keyboard up while the layout transition is still ticking stalls
+  // the main thread and drops frames mid-flight.
   // @ref LLP 0001#sheet-focus
   task focusField when sheet == "search"
-    after(250, focusAddress)
+    after(295, focusAddress)
   task learnKeyboard when sheet == "search" and keyboardUp and viewport.keyboardHeight != keyboardSeen
     after(400, rememberKeyboard)
   task snap when snapDue > 0 key=snapDue
@@ -372,8 +374,10 @@ component ExactBrowser
       listTop = true
       sheet = "search"
   action focusAddress
-    focus("address")
-    selectText("address")
+    if draft != ""
+      selectText("address")
+    else
+      focus("address")
   action rememberKeyboard
     keyboards = [`${screenKey}${viewport.keyboardHeight}`].concat(keyboards.filter(k => not k.startsWith(screenKey))).slice(0, 8)
   // The address in the page menu's top row: the menu becomes the search sheet.
@@ -650,13 +654,15 @@ component ExactBrowser
         column class=BarSurface -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) pan=pullSheet panrelease=dropSheet touch-action="none" pointer-events="auto" color-scheme="light" position="absolute" left=midX bottom=midBottom width=midW height=midH border-radius=midRadius overflow="clip" -exact-glass-tint=(open ? "glass.sheet" : inTabs ? "glass.accent" : "transparent") box-shadow=(open ? "0 -12px 40px rgba(40, 10, 30, 0.18)" : inTabs ? "0 6px 16px rgba(0, 0, 0, 0.16)" : "0 8px 24px rgba(40, 10, 20, 0.18)") testId="bar-middle-surface"
           box class=BarFill background-color="color.accent" opacity=(inTabs and not open ? 0.8 : 0)
           if open
-            // What the sheet holds ends at the bottom of the screen, or at the keyboard's top. It
-            // scrolls where the sheet shows all of itself and cannot grow. @ref LLP 0001#sheet-height
-            column class=SheetShell position="absolute" left=sheetInsetLeft top=0 width=contentW height=(shown - viewport.keyboardHeight) padding-top="space-4" gap=(sheet == "search" ? 14 : 18)
+            // What the sheet holds ends at the bottom of the screen, or at the keyboard's top. For
+            // the resting search sheet, reserve `keyboard` from frame 0 so the keyboard arriving
+            // triggers no mid-presentation layout pass. It scrolls where the sheet shows all of
+            // itself and cannot grow. @ref LLP 0001#sheet-height
+            column class=SheetShell position="absolute" left=sheetInsetLeft top=0 width=contentW height=(sheet == "search" and not sheetTall ? shown - keyboard : shown - viewport.keyboardHeight) padding-top="space-4" gap=(sheet == "search" ? 14 : 18)
               column class=SheetContent flex-shrink=0 padding-left="space-4" padding-right="space-4"
-                SheetField(mode=sheet, draft=draft, canGoBack=(match active { case some(t) => t.canGoBack, case none => false }), canGoForward=(match active { case some(t) => t.canGoForward, case none => false }), edit=edit, submit=submit, fill=fill, goBack=goBack, goForward=goForward, copyLink=copyLink, reloadPage=reloadPage, editAddress=editAddress)
+                SheetField(mode=sheet, composing=composing, draft=draft, canGoBack=(match active { case some(t) => t.canGoBack, case none => false }), canGoForward=(match active { case some(t) => t.canGoForward, case none => false }), edit=edit, submit=submit, fill=fill, goBack=goBack, goForward=goForward, copyLink=copyLink, reloadPage=reloadPage, editAddress=editAddress)
               if sheet == "search"
-                scroll class=SheetContent flex=1 min-height=0 scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-left="space-4" padding-right="space-4" padding-bottom=(keyboardUp ? 16 : viewport.safeAreaBottom + 16) testId="sheet-scroll"
+                scroll class=SheetContent flex=1 min-height=0 scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-left="space-4" padding-right="space-4" padding-bottom=(not sheetTall or keyboardUp ? 16 : viewport.safeAreaBottom + 16) testId="sheet-scroll"
                   SearchSheet(recents=recents, icons=icons, pick=pick, fill=fill)
               else
                 scroll class=SheetContent flex=1 min-height=0 scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-left="space-4" padding-right="space-4" padding-bottom=(viewport.safeAreaBottom + 16) testId="sheet-scroll"
@@ -671,14 +677,16 @@ component ExactBrowser
               button press=reloadPage class=Bare position="absolute" left=(midW - 44) top=4 width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Reload" inert=asking -exact-hit-slop="4px" testId="bar-reload"
                 Icon(name="reload", size=18, color="-exact-label", weight=400)
           // The address: centred in the pill and in the page menu's top row, and on its way to the
-          // field's text in the search sheet. @ref LLP 0001#address-flight
-          row -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) position="absolute" left=(sheet == "search" ? sheetInsetLeft + 34 : open ? sheetInsetLeft + 16 : inTabs ? 0 : 48) top=(open ? 16 : 0) width=(sheet == "search" ? contentW - 100 : open ? contentW - 32 : inTabs ? midW : midW - 96) height=(open ? 52 : sideSize) align-items="center" justify-content=(sheet == "search" ? "flex-start" : "center") gap=6 pointer-events="none"
+          // field's text when editing the current address. When composing a blank new tab, it stays
+          // at the pill's place and fades out cleanly. @ref LLP 0001#address-flight
+          row -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) position="absolute" left=(sheet == "search" and not composing ? sheetInsetLeft + 34 : open and not composing ? sheetInsetLeft + 16 : inTabs ? 0 : 48) top=(open and not composing ? 16 : 0) width=(sheet == "search" and not composing ? contentW - 100 : open and not composing ? contentW - 32 : inTabs ? midW : barW - 116 - 96) height=(open and not composing ? 52 : sideSize) align-items="center" justify-content=(sheet == "search" and not composing ? "flex-start" : "center") gap=6 pointer-events="none"
             if not open and not inTabs and url != ""
-              box class=Fade display="flex"
+              box display="flex"
                 box class=BesideLowercase
                   Icon(name=(url.startsWith("https://") ? "lock" : "unlock"), size=13, color="-exact-label", weight=600)
-            box class=(sheet == "search" ? AddressAway : AddressHere)
-              text (sheet == "menu" ? shortAddress(url) : hostOf(url)) class=(inTabs ? AddressOut : AddressIn) color=(sheet == "menu" ? "color.text" : "-exact-label") min-width=0 line-clamp=1 testId="address-label"
+            box class=(sheet == "search" and composing ? AddressDismiss : AddressPresent)
+              box class=(sheet == "search" and not composing ? AddressAway : AddressHere)
+                text (sheet == "menu" ? shortAddress(url) : hostOf(url)) class=(inTabs ? AddressOut : AddressIn) color=(sheet == "menu" ? "color.text" : "-exact-label") min-width=0 line-clamp=1 testId="address-label"
           box class=(inTabs and not open ? PictureIn : PictureOut)
             Icon(name="plus", size=20, color="color.on-accent", weight=400)
 
