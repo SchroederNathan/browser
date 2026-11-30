@@ -172,9 +172,40 @@ test "a pull down on a tall sheet's list moves the sheet, and the list stays at 
 test "a control that is not built yet changes nothing"
   tap "bar-menu"
   clock settle
-  tap "menu-summarize"
+  tap "menu-pin"
   expect state sheet == "menu"
   expect state tabs.length == 1
+
+// The page's summary. @ref LLP 0003
+test "Summarize turns the page menu into the summary sheet, and its close button returns to the menu"
+  tap "bar-menu"
+  clock settle
+  tap "menu-summarize"
+  expect state sheet == "summary"
+  expect state sheetTall == true
+  expect state summaryTab == "1"
+  expect state summaryFor == "https://expo.dev/"
+  clock settle
+  expect tree has "summary-sheet"
+  expect tree has "summary-title"
+  expect tree missing "menu-sheet"
+  tap "summary-close"
+  expect state sheet == "menu"
+  expect state sheetTall == false
+  clock settle
+  expect tree has "menu-sheet"
+  expect tree missing "summary-sheet"
+
+test "a press beside the summary sheet closes it, and the summary is kept for its page"
+  tap "bar-menu"
+  clock settle
+  tap "menu-summarize"
+  clock settle
+  tap "scrim"
+  expect state sheet == "none"
+  expect state summaryFor == "https://expo.dev/"
+  clock settle
+  expect tree missing "summary-sheet"
 
 test "the tabs button shows the grid, and Done returns to the page"
   tap "bar-left"

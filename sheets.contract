@@ -1,5 +1,5 @@
-// The two sheets the bar's middle surface grows into (Paper: "02 Search", "03 Page Menu"), and
-// the top row they share.
+// The sheets the bar's middle surface grows into (Paper: "02 Search", "03 Page Menu"), and the top
+// row they share. The page's summary is a third sheet: summary.contract.
 // @ref LLP 0001#sheets
 use Icon from "./icons.contract"
 use Favicon, hostOf, initial, isAddress, shortAddress, faviconOf from "./address.contract"
@@ -11,8 +11,14 @@ use TypeBase, TypeXs, Group, Bare, FieldText, FieldTextBlank, PictureIn, Picture
 // field's ring. @ref LLP 0001#sheet-field
 component SheetField
   props
-    // "search": the row is the field. "menu": it holds the page menu's controls.
+    // "search": the row is the field. "menu": it holds the page menu's controls. "summary": it
+    // holds the summary's: leave it, and stop the model or ask it again. @ref LLP 0003#top-row
     mode: string
+    // The model is at work on the summary.
+    busy: bool
+    leaveSummary: action
+    stopSummary: action
+    redoSummary: action
     composing: bool
     draft: string
     canGoBack: bool
@@ -26,9 +32,11 @@ component SheetField
     reloadPage: action
     editAddress: action
   derive editing = mode == "search"
+  derive paging = mode == "menu"
+  derive reading = mode == "summary"
   view
     box class=(editing ? FieldEditing : FieldResting) position="relative" height=52 flex-shrink=0 testId="sheet-field"
-      row class=(editing ? LeadingOut : LeadingIn) position="absolute" left=8 top=6 inert=editing
+      row class=(paging ? LeadingIn : LeadingOut) position="absolute" left=8 top=6 inert=(not paging)
         button press=goBack disabled=(not canGoBack) class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Back" testId="menu-back"
           Icon(symbol="symbol:back", size=17, color=(canGoBack ? "color.text" : "color.text-disabled"), weight=600)
         button press=goForward disabled=(not canGoForward) class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Forward" testId="menu-forward"
@@ -43,11 +51,23 @@ component SheetField
       else
         // The address is the bar's own text, flown here (app.contract). A press on it edits it.
         button press=editAddress class=Bare position="absolute" left=88 right=88 top=0 height=52 aria-label="Edit Address" testId="menu-address"
-      row class=(editing ? TrailingOut : TrailingIn) position="absolute" right=8 top=6 inert=editing
+      row class=(paging ? TrailingIn : TrailingOut) position="absolute" right=8 top=6 inert=(not paging)
         button press=copyLink class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Copy Link" testId="menu-copy"
           Icon(symbol="symbol:link", size=17, color="color.text", weight=500)
         button press=reloadPage class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Reload" testId="menu-reload"
           Icon(symbol="symbol:refresh", size=17, color="color.text", weight=500)
+      // The summary's controls take the places of the page menu's, as the field's control does.
+      box class=(reading ? TrailingIn : TrailingOut) position="absolute" left=8 top=6 width=40 height=40 inert=(not reading)
+        button press=leaveSummary class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Close Summary" testId="summary-close"
+          Icon(symbol="symbol:close", size=14, color="color.text", weight=600)
+      // Stop while the model writes, and Summarize Again after it. The two pictures trade places.
+      box class=(reading ? TrailingIn : TrailingOut) position="absolute" right=8 top=6 width=40 height=40 inert=(not reading)
+        button press=stopSummary class=Bare position="absolute" left=0 top=0 width=40 height=40 pointer-events=(busy ? "auto" : "none") aria-hidden=(not busy) aria-label="Stop" testId="summary-stop"
+          box class=(busy ? PictureIn : PictureOut)
+            Icon(symbol="symbol:stop-fill", size=14, color="color.text", weight=500)
+        button press=redoSummary class=Bare position="absolute" left=0 top=0 width=40 height=40 pointer-events=(busy ? "none" : "auto") aria-hidden=busy aria-label="Summarize Again" testId="summary-redo"
+          box class=(busy ? PictureOut : PictureIn)
+            Icon(symbol="symbol:refresh", size=17, color="color.text", weight=500)
       // The microphone while the field is empty, the clear button while it holds text. Both stay
       // mounted and trade places; only the one that shows takes a press. @ref LLP 0001#sheets
       box class=(editing ? TrailingIn : TrailingOut) position="absolute" right=6 top=4 width=44 height=44 inert=(not editing)
@@ -120,6 +140,7 @@ component MenuSheet
     desktopSite: bool
     toggleDesktopSite: action
     later: action
+    summarize: action
     percent: number
     site: string
     setZoom: action
@@ -134,11 +155,11 @@ component MenuSheet
         MenuRow(symbol="symbol:sf/textformat.size", label=`Reset Zoom to 100% (now ${percent}%)`, last=true, danger=false, press=setZoom(100), id="settings-reset-zoom")
     else
       column gap=18 testId="menu-sheet"
-        // TODO(TODO.md#page-menu): Summarize and Pin Tab do nothing yet.
+        // TODO(TODO.md#page-menu): Pin Tab does nothing yet.
         row flex-shrink=0 gap="space-3"
           if canFind
             MenuTile(symbol="symbol:sf/doc.text.magnifyingglass", label="Find on Page", press=findOnPage, id="menu-find")
-          MenuTile(symbol="symbol:sparkles", label="Summarize", press=later, id="menu-summarize")
+          MenuTile(symbol="symbol:sparkles", label="Summarize", press=summarize, id="menu-summarize")
           MenuTile(symbol="symbol:pin", label="Pin Tab", press=later, id="menu-pin")
           MenuTile(symbol="symbol:share", label="Share", press=sharePage, id="menu-share")
         // TODO(TODO.md#page-menu): Reader Mode and Translate do nothing yet.

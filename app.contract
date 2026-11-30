@@ -7,7 +7,9 @@ use hostOf, isAddress, addressOf, shortAddress from "./address.contract"
 use BrowserTab, TabPage, TabCard, newTab, settleBackground, tabRequestReload, tabStartLoad, tabCommitLoad, tabFinishLoad, tabFailLoad, tabKickLoad, tabAdvanceLoad from "./tabs.contract"
 use SheetField, SearchSheet, MenuSheet from "./sheets.contract"
 use BinCard, CloseAllAlert from "./close-all.contract"
-use Fly, SheetContent, SheetShell, BarSurface, chromeSpring, SheetPull, LoadBar, PictureIn, PictureOut, BarFill, AddressHere, AddressAway, AddressPresent, AddressDismiss, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, gridEnter, gridExit, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare from "./design.contract"
+use SummarySheet, SummaryPage, SummaryStart, SummaryDoc, SummaryDone from "./summary.contract"
+use languageModelAvailability, languageModelResponse, LanguageModelAvailability, LanguageModelResponse from "@exact/language-model"
+use Fly, SheetContent, SheetShell, BarSurface, chromeSpring, SheetPull, LoadBar, PictureIn, PictureOut, BarFill, AddressHere, AddressAway, AddressPresent, AddressDismiss, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, gridEnter, gridExit, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare, fade-in from "./design.contract"
 
 font "Inter"
   100 900 = "assets/fonts/InterVariable.ttf"
@@ -56,7 +58,7 @@ component ExactBrowser
   state nextId = 2
   // What is behind the bar: a page, or the tab grid.
   state screen = "browse"
-  // What the bar's middle surface has grown into: "none", "search" or "menu".
+  // What the bar's middle surface has grown into: "none", "search", "menu" or "summary".
   state sheet = "none"
   // The search sheet is for a new tab.
   state composing = false
@@ -105,6 +107,24 @@ component ExactBrowser
   state closeOthers = 0
   // The current tab when the alert opened: its card keeps its ring in the stack.
   state closeSelected = ""
+  // The page summary: the tab and the address it is of, and the page's title then. A summary
+  // stays until another one starts, so the sheet shows it again at once. @ref LLP 0003
+  state summaryTab = ""
+  state summaryFor = ""
+  state summaryTitle = ""
+  // Where the summary is. "idle": there is none. "blocked": the device has no model, so nothing
+  // was sent. "reading": the page is read. "ready": it is read, and the model is asked when the
+  // sheet's entrance has played. "refused": the page cannot be summarized. "asked": the model
+  // has it. @ref LLP 0003#timing
+  state summaryStep = "idle"
+  // Tries after the model answered that the page was too long: each sends less of the page.
+  state summaryTry = 0
+  // How many parts of the summary show. It follows the count of written parts at an even pace,
+  // so the text comes in steadily while the model writes in bursts. @ref LLP 0003#motion
+  state revealed = 0
+  // Increments each time a fresh summary starts, restarting the wgpu glass entrance sweep.
+  // @ref LLP 0003#glass
+  state summaryRun = 0
 
   // The screen, and the pane the controls sit in: the trailing half of a book fold, else all of it.
   derive w = viewport.width
@@ -143,6 +163,39 @@ component ExactBrowser
   derive shownTabs = privatePage ? privateTabs : regularTabs
   derive thumbStretch = 76 * min(pagerFraction, 1 - pagerFraction)
   derive asking = closing != "none"
+
+  // The summary. `pageText` reads the page, and `begun` starts the model; `reply` is the model's text
+  // so far, read again while the model writes; `doc` is that text as blocks.
+  // @ref LLP 0003#pipeline
+  resource device = languageModelAvailability() as shape LanguageModelAvailability else empty()
+  mutation pageText as shape SummaryPage then pageRead
+  mutation begun as shape SummaryStart
+  mutation stopped as shape SummaryDone
+  derive pageError = match pageText { case some(p) => p.error, case none => "" }
+  derive pageDetail = match pageText { case some(p) => p.detail, case none => "" }
+  derive job = match begun { case some(s) => s.job, case none => "" }
+  derive startError = match begun { case some(s) => s.error, case none => "" }
+  derive startDetail = match begun { case some(s) => s.detail, case none => "" }
+  resource reply = languageModelResponse(response=job) when job != "" as shape LanguageModelResponse else empty()
+  // The model's answer belongs to this summary: not to the one before, and not to a refused start.
+  derive answering = summaryStep == "asked" and job != "" and not pending(begun) and startError == "" and not failed(begun)
+  derive replyState = answering and current(reply) ? reply.state : "generating"
+  derive replyText = answering and current(reply) ? reply.text : ""
+  derive replyError = answering and current(reply) ? (match reply.error { case some(e) => e, case none => "" }) : ""
+  derive writing = replyState == "generating" or replyState == "calling-tool"
+  resource doc = summaryDoc(job, replyText, not writing) as shape SummaryDoc else empty()
+  derive summaryBlocks = answering and doc.job == job ? doc.blocks : []
+  derive summaryTotal = answering and doc.job == job ? doc.total : 0
+  // The model ended and wrote nothing: it was stopped at once, or it declined the page.
+  derive summaryEmpty = answering and not writing and current(doc) and doc.job == job and doc.total == 0
+  derive askFailed = summaryStep == "asked" and not pending(begun) and (failed(begun) or startError != "" or replyState == "failed" or summaryEmpty)
+  derive summaryPhase = summaryStep == "blocked" or summaryStep == "refused" or askFailed or (summaryStep == "reading" and failed(pageText)) ? "failed" : summaryStep == "asked" and answering and not writing ? "done" : summaryStep == "asked" and answering ? "writing" : "starting"
+  derive summaryError = summaryStep == "blocked" ? "unavailable" : summaryStep == "refused" ? pageError : summaryStep == "reading" ? "unreadable" : startError != "" ? startError : "failed"
+  derive summaryReason = summaryStep == "blocked" ? (match device.reason { case some(r) => r, case none => "" }) : summaryStep == "refused" ? pageDetail : startError != "" ? startDetail : replyError
+  // The page's own picture shows once the page is read.
+  derive pageShown = summaryStep == "ready" or summaryStep == "asked"
+  derive modelWindow = match device.contextWindow { case some(n) => n, case none => 0 }
+  derive summaryBusy = summaryPhase == "starting" or summaryPhase == "writing"
   derive awayIds = asking ? binCards.map(c => c.tab.id) : []
 
   // The bar. @ref LLP 0001#bar-geometry
@@ -178,6 +231,10 @@ component ExactBrowser
   derive midW = open ? sheetW : inTabs ? 120 : barW - 116
   derive midH = open ? fullShown + 44 : sideSize
   derive sheetTop = h - shown
+  // The depth of the glass at the bottom of the summary sheet, including its 44-point bottom
+  // overhang past the screen edge so refracted content overflows cleanly through the bottom safe
+  // area behind the home indicator. @ref LLP 0003#glass
+  derive glassBand = 115 + viewport.safeAreaBottom + 44
   derive midRadius = open ? (regular ? 32 : 44) : sideSize / 2
 
   // The tab grid. @ref LLP 0001#tab-grid
@@ -247,6 +304,18 @@ component ExactBrowser
     after(220, closedAll)
   task binBack when closing == "back"
     after(400, closedAll)
+
+  // The summary's text comes in a few parts each 36 ms: more of them while many wait, so the
+  // text keeps up with the model and never runs. @ref LLP 0003#motion
+  task reveal when sheet == "summary" and revealed < summaryTotal
+    every(36, revealMore)
+  // The model starts once the wgpu glass entrance wave is nearly settled (~1 s after the press),
+  // so the model's main-thread setup never hitches the optical refraction sweep. @ref LLP 0003#timing
+  task askModel when summaryStep == "ready"
+    after(850, askSummary)
+  // The page was too long for the model's window: ask again with less of it.
+  task shorten when askFailed and replyError == "QuotaExceededError" and summaryTry < 2 key=job
+    after(1, summarizeShorter)
 
   derive incomingURL = top(nav).name == "open" ? searchParam(top(nav), "u") : ""
 
@@ -533,6 +602,66 @@ component ExactBrowser
       screen = "tabs"
       privatePage = activePrivate
       pagerStart = activePrivate ? 0 : w
+  // Summarize: the page menu becomes the summary sheet, as tall as the screen allows. A summary
+  // of this page that is there already shows again; the model is not asked twice.
+  // @ref LLP 0003#sheet
+  action summarize
+    sheetTall = true
+    listTop = true
+    sheet = "summary"
+    if summaryTab != current or summaryFor != url or summaryPhase == "failed"
+      beginSummary()
+  action beginSummary
+    summaryTab = current
+    summaryFor = url
+    summaryTitle = match active { case some(t) => t.title, case none => "" }
+    summaryTry = 0
+    revealed = 0
+    summaryRun = summaryRun + 1
+    if device.availability != "available" or current == ""
+      summaryStep = "blocked"
+    else
+      summaryStep = "reading"
+      // exact-accept type-performance-now-persisted
+      send pageText = readSummaryPage(`frame-${current}`)
+  action pageRead
+    if summaryStep == "reading"
+      summaryStep = pageError == "" ? "ready" : "refused"
+  action askSummary
+    if summaryStep == "ready"
+      summaryStep = "asked"
+      // The address comes from `tabs`, which also holds times. The source keeps no time.
+      // exact-accept type-performance-now-persisted
+      send begun = startSummary(`frame-${summaryTab}`, summaryFor, 0, modelWindow)
+  action summarizeShorter
+    let attempt = summaryTry + 1
+    revealed = 0
+    summaryTry = attempt
+    // exact-accept type-performance-now-persisted
+    send begun = startSummary(`frame-${summaryTab}`, summaryFor, attempt, modelWindow)
+  action revealMore
+    revealed = viewport.prefersReducedMotion ? summaryTotal : min(summaryTotal, revealed + max(1, ceil((summaryTotal - revealed) / 14)))
+  // Stop ends the model's writing and keeps what it wrote. Before the model has the page, Stop
+  // returns to the page menu and no summary is kept.
+  action stopSummary
+    if summaryStep == "asked"
+      if job != "" and not pending(begun)
+        send stopped = stopSummary(job)
+    else
+      summaryStep = "idle"
+      summaryFor = ""
+      leaveSummary()
+  // The summary sheet returns to the page menu it grew from.
+  action leaveSummary
+    sheetTall = false
+    listTop = true
+    sheet = "menu"
+  // A link in the summary opens in the tab the summary is of.
+  action openSummaryLink(href: string)
+    navigate(`frame-${current}`, href)
+    blur()
+    sheet = "none"
+    composing = false
   // TODO(TODO.md): a control that is designed but does nothing yet.
   action later
     sheet = sheet
@@ -688,17 +817,32 @@ component ExactBrowser
           if open
             // What the sheet holds ends at the bottom of the screen, or at the keyboard's top. For
             // the resting search sheet, reserve `keyboard` from frame 0 so the keyboard arriving
-            // triggers no mid-presentation layout pass. It scrolls where the sheet shows all of
-            // itself and cannot grow. @ref LLP 0001#sheet-height
-            column class=SheetShell position="absolute" left=sheetInsetLeft top=0 width=contentW height=(sheet == "search" and not sheetTall ? shown - keyboard : shown - viewport.keyboardHeight) padding-top="space-4" gap=(sheet == "search" ? 14 : 18)
+            // triggers no mid-presentation layout pass. In summary mode extend into the sheet's
+            // 44-point bottom overhang so refracted content overflows through the bottom safe area.
+            // It scrolls where the sheet shows all of itself and cannot grow.
+            // @ref LLP 0001#sheet-height @ref LLP 0003#glass
+            column class=SheetShell position="absolute" left=sheetInsetLeft top=0 width=contentW height=(sheet == "search" and not sheetTall ? shown - keyboard : sheet == "summary" and not keyboardUp ? shown - viewport.keyboardHeight + 44 : shown - viewport.keyboardHeight) padding-top="space-4" gap=(sheet == "search" ? 14 : 18)
+              // Kept as child 0 so SheetField keeps its node identity across menu, search and
+              // summary transitions. In summary mode the wgpu optical surface spans the full
+              // sheet (including its 44-point bottom overhang past the screen edge) behind the
+              // floating URL container so scrolled content glides up under the URL pill and
+              // overflows seamlessly through the bottom safe area. @ref LLP 0003#glass
+              box position="absolute" left=0 top=0 width=contentW height=(shown - viewport.keyboardHeight + (sheet == "summary" and not keyboardUp ? 44 : 0)) pointer-events=(sheet == "summary" ? "auto" : "none")
+                if sheet == "summary"
+                  canvas surface=summaryGlass(summaryRun, (summaryPhase == "writing" ? 1 : 0), glassBand, (viewport.prefersReducedMotion ? 1 : 0), 92) width="100%" height="100%" testId="summary-glass"
+                    scroll width="100%" height="100%" box-sizing="border-box" animation="fade-in 140ms 50ms ease-out both" scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-top=86 padding-left="space-4" padding-right="space-4" padding-bottom=(viewport.safeAreaBottom + 160) testId="sheet-scroll"
+                      SummarySheet(phase=summaryPhase, step=summaryStep, trying=summaryTry, asking=pending(begun), hasTokens=(replyText != ""), error=summaryError, reason=summaryReason, title=summaryTitle, url=summaryFor, icons=icons, lead=(match pageText { case some(p) => (pageShown ? p.lead : ""), case none => "" }), leadAlt=(match pageText { case some(p) => p.leadAlt, case none => "" }), leadRatio=(match pageText { case some(p) => p.leadRatio, case none => 1.9 }), pageLinks=(match pageText { case some(p) => (pageShown ? p.links : 0), case none => 0 }), pageImages=(match pageText { case some(p) => (pageShown ? p.images : 0), case none => 0 }), blocks=summaryBlocks, revealed=revealed, width=(contentW - 32), still=viewport.prefersReducedMotion, open=openSummaryLink, retry=beginSummary)
               column class=SheetContent flex-shrink=0 padding-left="space-4" padding-right="space-4"
-                SheetField(mode=sheet, composing=composing, draft=draft, canGoBack=(match active { case some(t) => t.canGoBack, case none => false }), canGoForward=(match active { case some(t) => t.canGoForward, case none => false }), edit=edit, submit=submit, fill=fill, goBack=goBack, goForward=goForward, copyLink=copyLink, reloadPage=reloadPage, editAddress=editAddress)
+                SheetField(mode=sheet, busy=summaryBusy, leaveSummary=leaveSummary, stopSummary=stopSummary, redoSummary=beginSummary, composing=composing, draft=draft, canGoBack=(match active { case some(t) => t.canGoBack, case none => false }), canGoForward=(match active { case some(t) => t.canGoForward, case none => false }), edit=edit, submit=submit, fill=fill, goBack=goBack, goForward=goForward, copyLink=copyLink, reloadPage=reloadPage, editAddress=editAddress)
               if sheet == "search"
                 scroll class=SheetContent flex=1 min-height=0 scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-left="space-4" padding-right="space-4" padding-bottom=(not sheetTall or keyboardUp ? 16 : viewport.safeAreaBottom + 16) testId="sheet-scroll"
                   SearchSheet(recents=recents, icons=icons, pick=pick, fill=fill)
-              else
+              else if sheet == "menu"
                 scroll class=SheetContent flex=1 min-height=0 scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-left="space-4" padding-right="space-4" padding-bottom=(viewport.safeAreaBottom + 16) testId="sheet-scroll"
-                  MenuSheet(closeTab=closeCurrent, sharePage=sharePage, canFind=(page.platform == "ios" and current != ""), findOnPage=findOnPage, canRequestDesktop=(page.platform == "ios"), desktopSite=(match active { case some(t) => t.desktopSite, case none => false }), toggleDesktopSite=toggleDesktopSite, later=later, percent=percent, site=site, setZoom=setZoom)
+                  MenuSheet(closeTab=closeCurrent, sharePage=sharePage, canFind=(page.platform == "ios" and current != ""), findOnPage=findOnPage, canRequestDesktop=(page.platform == "ios"), desktopSite=(match active { case some(t) => t.desktopSite, case none => false }), toggleDesktopSite=toggleDesktopSite, later=later, summarize=summarize, percent=percent, site=site, setZoom=setZoom)
+                // Quietly prewarm the wgpu device and summaryGlass pipelines while the page menu
+                // is open, so tapping Summarize enters immediately at 60/120 fps with zero stall.
+                canvas surface=summaryGlass(-1, 0, glassBand, 1, 0) position="absolute" left=0 top=0 width=2 height=2 opacity=0 pointer-events="none" aria-hidden=true
           else
             if inTabs
               button press=pressMiddle class=Bare position="absolute" left=0 top=0 width=midW height=sideSize aria-label="New Tab" inert=asking -exact-hit-slop="4px" testId="bar-middle"
@@ -720,7 +864,7 @@ component ExactBrowser
                   Icon(symbol=(url.startsWith("https://") ? "symbol:sf/lock.fill" : "symbol:sf/lock.open.fill"), size=13, color="-exact-label", weight=600)
             box class=(sheet == "search" and composing ? AddressDismiss : AddressPresent)
               box class=(sheet == "search" and not composing ? AddressAway : AddressHere)
-                text (sheet == "menu" ? shortAddress(url) : hostOf(url)) class=(inTabs ? AddressOut : AddressIn) color=(sheet == "menu" ? "color.text" : "-exact-label") min-width=0 line-clamp=1 testId="address-label"
+                text (sheet == "menu" or sheet == "summary" ? shortAddress(url) : hostOf(url)) class=(inTabs ? AddressOut : AddressIn) color=(sheet == "menu" or sheet == "summary" ? "color.text" : "-exact-label") min-width=0 line-clamp=1 testId="address-label"
           box class=(inTabs and not open ? PictureIn : PictureOut)
             Icon(symbol="symbol:add", size=20, color="color.on-accent", weight=400)
 

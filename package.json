@@ -5,7 +5,10 @@
     "build": "bun exact.mjs web-build --out dist",
     "start": "bun exact.mjs serve dist"
   },
-  "dependencies": {},
+  "dependencies": {
+    "@exact/language-model": "file:.exact/checkout/packages/language-model",
+    "@exact/browser-automation": "file:.exact/checkout/packages/browser-automation"
+  },
   "devDependencies": {
     "eas-cli": "27.11.0",
     "expo-modules-autolinking": "^58.1.0"

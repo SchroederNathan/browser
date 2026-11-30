@@ -10,3 +10,5 @@
 /artifact.json
 /out.dSYM/
 /out.receipt.json
+/rust-toolchain.toml
+/.cargo/config.toml

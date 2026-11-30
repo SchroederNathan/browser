@@ -4,6 +4,9 @@ export EXACT="$PWD/../exact"
 git clone https://github.com/expo/exact.git "$EXACT"
 git -C "$EXACT" checkout --detach "$EXACT_REF"
 bun install --frozen-lockfile --cwd "$EXACT"
+# The app depends on Exact packages by path through `.exact/checkout`. This makes that link, so
+# the install step after this script finds them.
+bun exact.mjs --help >/dev/null
 if ! command -v rustup >/dev/null; then
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/exact-rustup.sh
   sh /tmp/exact-rustup.sh -y --profile minimal --default-toolchain none --no-modify-path

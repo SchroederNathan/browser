@@ -23,14 +23,26 @@ While the field holds text, the clear button (`clear`) is in its place.
 
 Design: Paper "03 Page Menu". Code: `sheets.contract`, `MenuSheet`.
 
-- [ ] `menu-summarize`, Summarize: summarize the page. Decide the model and where it runs first.
 - [ ] `menu-pin`, Pin Tab: keep a tab at the start of the grid. `BrowserTab` (`tabs.contract`) needs a `pinned` field.
 - [ ] `menu-reader`, Reader Mode: show the page's article text only.
 - [ ] `menu-translate`, Translate: translate the page. Exact has `@exact/translation`.
 
 These page menu controls work now: Back, Forward, Copy Link, Reload, Share, Close Tab, Page Zoom,
-and Site Settings → Reset Zoom. Site permissions and data management are not implemented.
+Summarize, and Site Settings → Reset Zoom. Site permissions and data management are not implemented.
 On iOS, Find on Page and Request Desktop/Mobile Site also work on the current tab.
+
+## Summaries
+
+Summarize works on a device with Apple Intelligence (LLP 0003). Code: `summary.contract`,
+`summary.ts`, `app.ts`, `gpu/`.
+
+- [ ] A design in the Paper file. The summary sheet has none: it uses the design system's tokens.
+- [ ] A second model for devices without Apple Intelligence. The sheet says that summaries are not
+  available there.
+- [ ] A long page. The model reads the start and the end of the page; the middle is left out.
+- [ ] Keep a summary across launches. A summary is state in memory now, and only the newest is kept.
+- [ ] Open a link of the summary in a new tab. A press opens it in the summary's tab now.
+- [ ] Select and copy the summary's text. Each word is its own box, so the text cannot be selected.
 
 ## Private tabs
 
