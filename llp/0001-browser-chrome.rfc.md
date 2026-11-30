@@ -144,9 +144,9 @@ Motion follows "4 principles of transition" (requirement 16). The values are in 
 | Principle | Here |
 | --- | --- |
 | Duration follows size and frequency | An icon or label takes 150 to 220 ms. The frequently used tab flight takes 260 ms, with no separate trailing grid animation. |
-| An entrance is longer than its exit | A picture blurs in over 220 ms and out over 150 ms. Sheet content enters over 300 ms and leaves over 120 ms. The scrim enters over 300 ms and leaves over 200 ms. Chrome grows on `-exact-spring(400, 40, 1)` and returns on `-exact-spring(625, 50, 1)`. |
-| Entrances and exits ease out | Entrances use `cubic-bezier(0.22, 1, 0.36, 1)`, the article's smooth ease-out. Exits use `ease-out`. |
-| A morph settles without bounce | The chrome springs are critically damped in both directions. |
+| An entrance is longer than its exit | A picture blurs in over 220 ms and out over 150 ms. Sheet content enters over 210 ms (after a 20 ms delay) and leaves over 120 ms. The scrim enters over 240 ms and leaves over 200 ms. Chrome grows over `270ms cubic-bezier(0.32, 0.72, 0, 1)` and returns over `210ms cubic-bezier(0.32, 0.72, 0, 1)`. |
+| Entrances and exits ease out | Entrances use `cubic-bezier(0.22, 1, 0.36, 1)` or the iOS sheet curve `cubic-bezier(0.32, 0.72, 0, 1)`. Exits use `ease-out` or the shorter sheet curve. |
+| A morph settles without bounce | Both chrome transition curves settle without overshoot and finish cleanly before keyboard focus runs. |
 | Scale follows size, inversely | A picture, the smallest thing, scales from 0.9. Sheet content does not scale. |
 | Movement shows where a thing comes from | Sheet content rises 8 points. A sheet grows out of the pill that opens it, and a page shrinks into its own card. |
 
@@ -299,15 +299,24 @@ Copy Link and Reload buttons were under the rail.
 
 ### Sheet focus
 
-The search field takes focus 250 ms after the sheet starts to grow (the task `focusField`), when
-the surface's spring is almost at rest (requirement 23). The field has no `autofocus`.
+The search field takes focus 295 ms after the sheet starts to grow (the task `focusField`), right
+after the 270 ms layout transition finishes and releases its display link (requirement 23). The
+field has no `autofocus`. When the field already holds text (`draft != ""`), `focusAddress` calls
+`selectText("address")` directly (which both focuses and selects); otherwise it calls
+`focus("address")`.
 
 `[observed]` When the press that opened the sheet also focused the field, the simulator drew no
-frame of the spring until the keyboard was ready: for 5 frames at 30 frames a second, and for 13
-frames the first time the keyboard came up, the pill's glass was not drawn and nothing moved. Then
-the sheet appeared together with the keyboard. With the focus 100 ms after the press the spring
-stopped part of the way. With 250 ms the sheet grows as the page menu does, and the keyboard
-follows it.
+frame of the growth until the keyboard was ready: for 5 frames at 30 frames a second, and for 13+
+frames the first time the keyboard came up. With a `-exact-spring(400, 40, 1)` layout transition
+and focus at 250 ms, the sheet was still ~28 points short of its resting height and `FieldText`
+(220–400 ms) had just begun fading in when `focus("address")` ran. UIKit's `becomeFirstResponder()`
+and `keyboardWillChangeFrame` stalled Exact's main-thread layout-transition display link for
+~45–100 ms warm (3–5 dropped frames, freezing the rising sheet and text swap for ~8 consecutive
+60 fps frames) and 334–682 ms cold (19–59 dropped frames). Switching `chromeSpring` to a finite
+270 ms `cubic-bezier(0.32, 0.72, 0, 1)` curve, finishing `AddressAway` / `FieldText` /
+`SheetContent` / `ScrimIn` by 240 ms, reserving `keyboard` in `SheetShell` from frame 0, and
+running `focusField` at 295 ms eliminated the mid-transition frame drops (0 missed frames on the
+app display link across cold new tab, warm new tab, warm URL edit, and page menu → search).
 
 `[observed]` In the first frame after a press that opens either sheet, the pill's glass is not
 drawn. The frame is there with one class and with one tint on the surface, so it is not a style
@@ -319,7 +328,11 @@ A sheet's height depends on the keyboard's height: the search sheet at rest is t
 field and the recent entries above the keyboard. The focus comes
 after the sheet grows, so the sheet needs the height before the keyboard is up. `keyboards` keeps
 the height last seen at each screen size, as "WxH height", and `keyboard` reads it. Before the
-first time at a screen size the height is 336 points, the Paper iPhone frame's.
+first time at a screen size the height is 301 points, matching iOS 26/27's compact `webSearch`
+keyboard with `autocorrect="off"` on iPhone Pro (so the first launch does not jump down 35 points
+when the keyboard reports 301). While the search sheet is at rest (`not sheetTall`), `SheetShell`
+and its scroller reserve `keyboard` from frame 0 rather than waiting for `viewport.keyboardHeight`,
+so keyboard arrival triggers zero layout mutations (`+0 −0 ~0`).
 
 `[observed]` On the unfolded iPhone Duo, with 336 points for a keyboard that is lower, the sheet
 grew to one place and then moved down when the keyboard came. `[observed]` On the folded Duo the
@@ -420,11 +433,16 @@ strong, so the layer is a dark overlay only. `[confirmed]` Nathan Schroeder, 202
 
 The address is one `text` in the middle surface through every state, in a holder. The holder's
 parent row changes place with the state: centred in the pill, centred in the page menu's top row,
-and at the field's text in the search sheet. The row follows the bar's layout transition as
-its inset changes, and the holder moves within it. Otherwise the address jumps down and right
-on the first frame while the pill is still collapsed. On the way to the search field the holder
-fades after 130 ms (`AddressAway`), and the field's own text, which is the full address, fades in after 220 ms
-(`FieldText`): the address is seen to arrive before the field's text takes its place. For the tab
+and at the field's text when editing the current address in the search sheet. The row follows the
+bar's layout transition as its inset changes, and the holder moves within it. Otherwise the address
+jumps down and right on the first frame while the pill is still collapsed. On the way to editing
+the current address (`not composing`), the holder fades from 80 to 170 ms (`AddressAway`), and the
+field's own text, which is the full address, fades in from 120 to 230 ms (`FieldText`): the address
+is seen to arrive and crossfade smoothly before `focusField` runs at 295 ms. When opening a blank
+new tab (`composing`), the current page's address stays at the pill's slot and fades out over 90 ms
+(`AddressDismiss`) while the blank field's placeholder enters with the sheet (`FieldTextBlank`,
+30–180 ms), instead of flying the current tab's URL into the new tab's blank field. The lock icon
+unmounts directly without a fading ghost so the moving address never crosses over it. For the tab
 grid the text itself blurs out as the plus blurs in.
 
 `[observed]` A `filter` animates as a transition and not in `keyframes`. So content that blurs and

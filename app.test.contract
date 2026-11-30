@@ -40,6 +40,8 @@ test "the right plus opens a new tab search sheet"
   expect state sheet == "search"
   expect state composing == true
   expect state draft == ""
+  clock +300
+  expect focused "address"
   tap "scrim"
   expect state sheet == "none"
 
