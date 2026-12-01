@@ -7,7 +7,7 @@
       "autoIncrement": true,
       "bun": "1.4.2",
       "env": {
-        "EXACT_REF": "89c09a35f10d5a0ec63661f4cc69d572e6e277c7",
+        "EXACT_REF": "27060944f061c0a5ac4da2e1c752e7774555b253",
         "EXACT_VERSION": "1.0.0",
         "EXACT_NON_EXEMPT_ENCRYPTION": "false"
       },

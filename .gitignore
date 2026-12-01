@@ -9,6 +9,7 @@
 /out.ipa
 /artifact.json
 /out.dSYM/
+/out.dSYMs/
 /out.receipt.json
 /rust-toolchain.toml
 /.cargo/config.toml
