@@ -3,7 +3,7 @@
 // inline runs that glides in once on arrival. @ref LLP 0003
 use Icon from "./icons.contract"
 use Favicon, hostOf, faviconOf from "./address.contract"
-use Bare, TypeXs, TypeBase, Group, segBlockEnter, below, pictureMotion, Skeleton, SkeletonShine, SkeletonStill, fade-out, fade-in, StatusSlot, statusShift, statusScale, statusMotion, StatusDetailSlotBox, statusDetailShift, statusDetailMotion from "./design.contract"
+use Bare, TypeXs, TypeBase, Group, segBlockEnter, pictureMotion, Skeleton, SkeletonShine, SkeletonStill, fade-out, fade-in, StatusSlot, statusShift, statusMotion, StatusDetailSlotBox, statusDetailShift, statusDetailMotion from "./design.contract"
 
 // One style-coalesced inline run inside a block's paragraph.
 shape SummarySeg
@@ -105,9 +105,9 @@ component SummaryPicture
         if not loaded
           box class=Skeleton role="progressbar" aria-label="Loading picture" testId=`${id}-skeleton`
             box class=(still ? SkeletonStill : SkeletonShine)
-        image src load=shown opacity=(loaded ? 1 : 0) scale=(loaded or still ? 1 : 1.03) transition=pictureMotion(still) position="absolute" left=0 top=0 width=width height=height object-fit="cover" alt=alt
+        image src load=shown opacity=(loaded ? 1 : 0) transition=pictureMotion(still) position="absolute" left=0 top=0 width=width height=height object-fit="cover" alt=alt
 
-fn statusStage(step: string, trying: number, asking: bool, hasTokens: bool, beat: number): number = step == "reading" ? 0 : trying > 0 and not hasTokens ? 5 : step == "ready" or asking ? 1 : hasTokens ? 4 : beat == 0 ? 2 : 3
+fn statusStage(step: string, trying: number, asking: bool, hasTokens: bool, beat: number): number = step == "reading" ? 0 : trying > 0 and not hasTokens ? 5 : step == "ready" or step == "checking" or asking ? 1 : hasTokens ? 4 : beat == 0 ? 2 : 3
 fn statusLabelFor(stage: number): string = stage == 0 ? "Reading page…" : stage == 1 ? "Analyzing page…" : stage == 2 ? "Summarizing…" : stage == 3 ? "Finding key points…" : stage == 4 ? "Writing summary…" : "Trimming page to fit…"
 fn statusDetailStage(step: string, trying: number): number = step == "reading" ? 0 : trying > 0 ? 2 : 1
 fn statusCounts(links: number, images: number): string = links > 0 and images > 0 ? `${links} ${links == 1 ? "link" : "links"} · ${images} ${images == 1 ? "image" : "images"} · On device` : links > 0 ? `${links} ${links == 1 ? "link" : "links"} · On device` : images > 0 ? `${images} ${images == 1 ? "image" : "images"} · On device` : "On device"
@@ -124,7 +124,7 @@ component StatusPhrase
   derive shown = index == active
   derive past = index < active
   view
-    box class=StatusSlot opacity=(shown ? 1 : 0) translate=statusShift(shown, past, still) scale=statusScale(shown, still) transition=statusMotion(shown, still) pointer-events=(shown ? "auto" : "none") aria-hidden=(not shown)
+    box class=StatusSlot opacity=(shown ? 1 : 0) translate=statusShift(shown, past, still) transition=statusMotion(shown, still) pointer-events=(shown ? "auto" : "none") aria-hidden=(not shown)
       text label font-size=17 line-height="24px" font-weight=500 letter-spacing="-0.01em" color="neutral-600"
 
 component StatusDetailSlot
@@ -263,7 +263,7 @@ component SummarySheet
         SummaryNotice(symbol="symbol:sparkles", title=noticeTitle(error, reason), message=noticeMessage(error, reason), action=(error == "unavailable" ? "" : "Try Again"), press=retry)
       else
         if body.length == 0
-          box -exact-layout-transition=below(still) -exact-exit-animation="fade-out 150ms ease-out both"
+          box -exact-exit-animation="fade-out 150ms ease-out both"
             SummaryStatus(step=step, trying=trying, asking=asking, hasTokens=hasTokens, links=pageLinks, images=pageImages, still=still)
         else
           column gap="space-4" aria-busy=(phase == "writing") testId="summary-body"
@@ -279,7 +279,7 @@ component SummarySheet
                 box display="flex" animation=segBlockEnter(reopened, still) margin-top=(b.kind == "h" ? 6 : 0) margin-bottom=(b.kind == "h" ? -6 : 0)
                   SummaryText(block=b, open=open)
         if links.length > 0
-          column class=Group animation=segBlockEnter(reopened, still) testId="summary-links"
+          column class=Group animation=(reopened or still ? "none" : "fade-in 220ms ease-out both") testId="summary-links"
             for b, i in links key=b.id
               SummaryLink(block=b, icons=icons, reopened=reopened, still=still, last=(i == links.length - 1), open=open)
         if phase == "done"

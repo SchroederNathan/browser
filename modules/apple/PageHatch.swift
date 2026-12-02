@@ -25,35 +25,62 @@ func pageContentMode(_ element: ExactElement) -> WKWebpagePreferences.ContentMod
 func pageHatch(_ element: ExactElement) {
     #if os(iOS)
     guard let web = element.platform as? WKWebView else { return }
+    let state = (objc_getAssociatedObject(web, &pageStateKey) as? PageHatchState) ?? {
+        let created = PageHatchState()
+        objc_setAssociatedObject(web, &pageStateKey, created, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        return created
+    }()
+
     let mode = pageContentMode(element)
-    if let preferences = web.configuration.defaultWebpagePreferences, preferences.preferredContentMode != mode {
-        preferences.preferredContentMode = mode
-        web.reload()
+    if state.mode != mode {
+        state.mode = mode
+        if let preferences = web.configuration.defaultWebpagePreferences, preferences.preferredContentMode != mode {
+            preferences.preferredContentMode = mode
+            web.reload()
+        }
     }
-    let scroll = web.scrollView
-    // The safe area becomes the scroll view's inset.
-    scroll.contentInsetAdjustmentBehavior = .always
-    // Behind the page, under the status bar, WebKit shows the page's own colour.
-    web.underPageBackgroundColor = nil
+
+    if element.isNew {
+        // The safe area becomes the scroll view's inset.
+        web.scrollView.contentInsetAdjustmentBehavior = .always
+        // Behind the page, under the status bar, WebKit shows the page's own colour.
+        web.underPageBackgroundColor = nil
+        keepPageUnderBar(web)
+    }
+
     // The Contract gives the screen's facts as data words, in points: `data-top` and `data-home`
     // are the safe area's top and bottom, and `data-bar` is how far the bar's top is from the
-    // bottom of the screen.
+    // bottom of the screen. Skip redundant UIKit/WebKit inset writes when only unrelated words
+    // (such as `data-overview` on sheet open/close) changed.
     func points(_ word: String?) -> CGFloat { CGFloat(Double(word ?? "") ?? 0) }
     let top = points(element.data[.top]), home = points(element.data[.home]), bar = points(element.data[.bar])
-    // The page scrolls until its last line is above the bar. The safe area is already inset.
-    let extra = max(0, bar - home)
-    scroll.contentInset.bottom = extra
-    scroll.verticalScrollIndicatorInsets.bottom = extra
-    if #available(iOS 26.0, *) {
-        // The layout viewport is between the status bar and the bar: WebKit keeps fixed and
-        // sticky content inside it, and the page still scrolls under both.
-        web.obscuredContentInsets = UIEdgeInsets(top: top, left: 0, bottom: bar, right: 0)
+    if element.isNew || state.top != top || state.home != home || state.bar != bar {
+        state.top = top
+        state.home = home
+        state.bar = bar
+        let scroll = web.scrollView
+        // The page scrolls until its last line is above the bar. The safe area is already inset.
+        let extra = max(0, bar - home)
+        if scroll.contentInset.bottom != extra {
+            scroll.contentInset.bottom = extra
+        }
+        if scroll.verticalScrollIndicatorInsets.bottom != extra {
+            scroll.verticalScrollIndicatorInsets.bottom = extra
+        }
+        if #available(iOS 26.0, *) {
+            // The layout viewport is between the status bar and the bar: WebKit keeps fixed and
+            // sticky content inside it, and the page still scrolls under both.
+            let obscured = UIEdgeInsets(top: top, left: 0, bottom: bar, right: 0)
+            if web.obscuredContentInsets != obscured {
+                web.obscuredContentInsets = obscured
+            }
+        }
     }
-    keepPageUnderBar(web)
+
     let request = Int(element.data[.find] ?? "") ?? 0
-    let previous = objc_getAssociatedObject(web, &findRequestKey) as? Int
-    if request != previous {
-        objc_setAssociatedObject(web, &findRequestKey, request, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    if request != state.findRequest {
+        let previous = state.findRequest
+        state.findRequest = request
         if !element.isNew, previous != nil, request > 0 {
             web.isFindInteractionEnabled = true
             web.findInteraction?.presentFindNavigator(showingReplace: false)
@@ -68,29 +95,70 @@ func pageHatchEnded(_ element: ExactElement) {
     #if os(iOS)
     guard let web = element.platform as? WKWebView else { return }
     objc_setAssociatedObject(web, &stripWatchKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-    objc_setAssociatedObject(web, &findRequestKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    objc_setAssociatedObject(web, &pageStateKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     #endif
 }
 
 #if os(iOS)
 private var stripWatchKey: UInt8 = 0
-private var findRequestKey: UInt8 = 0
+private var pageStateKey: UInt8 = 0
+private let colorExtensionViewClass: AnyClass? = NSClassFromString("WKColorExtensionView")
+
+private final class PageHatchState {
+    var mode: WKWebpagePreferences.ContentMode?
+    var top: CGFloat = .nan
+    var home: CGFloat = .nan
+    var bar: CGFloat = .nan
+    var findRequest: Int?
+}
+
+private final class StripWatcher {
+    private var observation: NSKeyValueObservation?
+    private var pending = false
+    private weak var web: WKWebView?
+
+    init(_ web: WKWebView) {
+        self.web = web
+        self.observation = web.scrollView.layer.observe(\.sublayers) { [weak self] _, _ in
+            guard let self, !self.pending else { return }
+            self.pending = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.pending = false
+                self.clear()
+            }
+        }
+        clear()
+    }
+
+    func clear() {
+        guard let web else { return }
+        let midY = web.bounds.midY
+        for view in web.scrollView.subviews {
+            guard view.layer.mask == nil else { continue }
+            let isStrip: Bool
+            if let cls = colorExtensionViewClass {
+                isStrip = view.isKind(of: cls)
+            } else {
+                isStrip = String(describing: type(of: view)) == "WKColorExtensionView"
+            }
+            if isStrip, view.convert(view.bounds, to: web).midY > midY {
+                view.layer.mask = CALayer()
+            }
+        }
+    }
+}
 
 /// When a page has a fixed bar along its bottom edge, WebKit paints that bar's colour over the
 /// whole covered strip below it (a `WKColorExtensionView` in the scroll view), so the page does
 /// not show under the browser's bar. WebKit has no public switch for it. The strip's view gets an
 /// empty mask when WebKit adds it. The one at the top edge, under the status bar, is left.
 private func keepPageUnderBar(_ web: WKWebView) {
-    let clear = { [weak web] in
-        guard let web else { return }
-        for view in web.scrollView.subviews where String(describing: type(of: view)) == "WKColorExtensionView" {
-            let shown = view.convert(view.bounds, to: web)
-            if shown.midY > web.bounds.midY, view.layer.mask == nil { view.layer.mask = CALayer() }
-        }
+    if let existing = objc_getAssociatedObject(web, &stripWatchKey) as? StripWatcher {
+        existing.clear()
+        return
     }
-    clear()
-    guard objc_getAssociatedObject(web, &stripWatchKey) == nil else { return }
-    let watch = web.scrollView.layer.observe(\.sublayers) { _, _ in DispatchQueue.main.async(execute: clear) }
-    objc_setAssociatedObject(web, &stripWatchKey, watch, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    let watcher = StripWatcher(web)
+    objc_setAssociatedObject(web, &stripWatchKey, watcher, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
 }
 #endif

@@ -75,16 +75,15 @@ component SheetPull
       children
 
 // A snapshot of a page flying between the screen and its card. It is the largest thing that
-// moves. Both directions use the same fast-start curve and top-left anchor.
+// moves. Centered transform-origin lets iOS lower translate and scale straight to Core Animation.
 // @ref LLP 0001#tab-flights
 style Fly
-  transform-origin="0% 0%"
+  transform-origin="50% 50%"
   transition="translate 260ms cubic-bezier(0.22, 1, 0.36, 1), scale 260ms cubic-bezier(0.22, 1, 0.36, 1)"
 
-// A picture on a surface of the bar (an icon, the plus). When the surface changes its job, the
-// old picture blurs out as the new one blurs in. A blur animates only as a transition, so both
-// stay mounted and trade places. A picture at rest has no filter: under any filter, also
-// blur(0px), the iOS host draws no outer shadow for what is inside. @ref LLP 0001#tabs-button
+// A picture on a surface of the bar (an icon, the plus). Both stay mounted and crossfade with a
+// crisp scale swap on Core Animation (no `filter: blur`, which triggers synchronous CPU snapshots
+// and Metal readbacks on mount and every frame on iOS). @ref LLP 0001#tabs-button
 style PictureIn
   position="absolute"
   left=0
@@ -96,9 +95,8 @@ style PictureIn
   justify-content="center"
   pointer-events="none"
   opacity=1
-  filter="none"
   scale=1
-  transition="opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), filter 220ms cubic-bezier(0.22, 1, 0.36, 1), scale 220ms cubic-bezier(0.22, 1, 0.36, 1)"
+  transition="opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), scale 200ms cubic-bezier(0.22, 1, 0.36, 1)"
 
 style PictureOut
   position="absolute"
@@ -111,9 +109,8 @@ style PictureOut
   justify-content="center"
   pointer-events="none"
   opacity=0
-  filter="blur(6px)"
-  scale=0.9
-  transition="opacity 150ms ease-out, filter 150ms ease-out, scale 150ms ease-out"
+  scale=0.84
+  transition="opacity 140ms ease-out, scale 140ms ease-out"
 
 // A flat fill over a bar surface's glass, for a state the design draws as a solid colour. It is
 // larger than any surface and the surface clips it: a surface's spring does not resize its
@@ -184,16 +181,16 @@ style AddressIn
   font-weight=500
   letter-spacing="-0.01em"
   opacity=1
-  filter="none"
-  transition="opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), filter 220ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms ease-out"
+  scale=1
+  transition="opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), scale 200ms cubic-bezier(0.22, 1, 0.36, 1)"
 
 style AddressOut
   font-size=17
   font-weight=500
   letter-spacing="-0.01em"
   opacity=0
-  filter="blur(6px)"
-  transition="opacity 150ms ease-out, filter 150ms ease-out, color 150ms ease-out"
+  scale=0.9
+  transition="opacity 140ms ease-out, scale 140ms ease-out"
 
 keyframes fade-in
   from opacity=0
@@ -228,44 +225,89 @@ style FieldTextBlank
   animation="fade-in 150ms 30ms cubic-bezier(0.22, 1, 0.36, 1) both"
   -exact-exit-animation="fade-out 120ms ease-out both"
 
-// The top row of a sheet: at rest in the page menu, and with the field's ring in the search
-// sheet. @ref LLP 0001#sheet-field
-style FieldResting
+// The top row of a sheet: its pill background and its focus ring overlay. The ring fades via
+// opacity on a border-box overlay rather than transitioning an inset box-shadow, avoiding an
+// offscreen mask pass and main-thread path rebuilds on iOS. @ref LLP 0001#sheet-field
+style FieldSurface
   border-radius="radius.full"
   background-color="color.surface-raised"
-  box-shadow="inset 0 0 0 1.5px field.ring-clear"
-  transition="box-shadow 150ms ease-out"
 
-style FieldEditing
+style FieldRingIn
+  position="absolute"
+  left=0
+  top=0
+  width="100%"
+  height="100%"
+  box-sizing="border-box"
   border-radius="radius.full"
-  background-color="color.surface-raised"
-  box-shadow="inset 0 0 0 1.5px field.ring"
-  transition="box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1)"
+  border-width=1.5
+  border-style="solid"
+  border-color="field.ring"
+  pointer-events="none"
+  opacity=1
+  transition="opacity 200ms cubic-bezier(0.22, 1, 0.36, 1)"
 
-// Controls of the page menu's top row. When the row becomes the field, the ones at the leading
-// side move off to that side, and the ones at the trailing side blur out as the field's own
-// control blurs in.
+style FieldRingOut
+  position="absolute"
+  left=0
+  top=0
+  width="100%"
+  height="100%"
+  box-sizing="border-box"
+  border-radius="radius.full"
+  border-width=1.5
+  border-style="solid"
+  border-color="field.ring"
+  pointer-events="none"
+  opacity=0
+  transition="opacity 140ms ease-out"
+
+// Controls of the page menu's top row. Interactive containers fade via opacity (CA-lowered even
+// with button descendants), while non-interactive glyph wrappers animate translate/scale on CA
+// with zero BoxFilter snapshots and zero main-thread display-link ticks.
 style LeadingIn
   opacity=1
-  translate="0px 0px"
-  transition="opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), translate 220ms cubic-bezier(0.22, 1, 0.36, 1)"
+  transition="opacity 200ms cubic-bezier(0.22, 1, 0.36, 1)"
 
 style LeadingOut
   opacity=0
-  translate="-32px 0px"
-  transition="opacity 150ms ease-out, translate 150ms ease-out"
+  transition="opacity 140ms ease-out"
+
+style LeadingGlyphIn
+  display="flex"
+  align-items="center"
+  justify-content="center"
+  translate="0px 0px"
+  transition="translate 200ms cubic-bezier(0.22, 1, 0.36, 1)"
+
+style LeadingGlyphOut
+  display="flex"
+  align-items="center"
+  justify-content="center"
+  translate="-24px 0px"
+  transition="translate 140ms ease-out"
 
 style TrailingIn
   opacity=1
-  filter="none"
-  scale=1
-  transition="opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), filter 220ms cubic-bezier(0.22, 1, 0.36, 1), scale 220ms cubic-bezier(0.22, 1, 0.36, 1)"
+  transition="opacity 200ms cubic-bezier(0.22, 1, 0.36, 1)"
 
 style TrailingOut
   opacity=0
-  filter="blur(6px)"
-  scale=0.9
-  transition="opacity 150ms ease-out, filter 150ms ease-out, scale 150ms ease-out"
+  transition="opacity 140ms ease-out"
+
+style TrailingGlyphIn
+  display="flex"
+  align-items="center"
+  justify-content="center"
+  scale=1
+  transition="scale 200ms cubic-bezier(0.22, 1, 0.36, 1)"
+
+style TrailingGlyphOut
+  display="flex"
+  align-items="center"
+  justify-content="center"
+  scale=0.84
+  transition="scale 140ms ease-out"
 
 // The layer between the page and an open sheet: it darkens the page, so the sheet reads as
 // above it. It does not blur. @ref LLP 0001#scrim
@@ -291,13 +333,18 @@ style ScrimOut
   pointer-events="none"
   transition="opacity 200ms ease-out"
 
-// The tab grid stays until the snapshot that flies out of it covers the screen.
-keyframes hold-then-fade
-  70% opacity=1
-  to opacity=0
+// The tab grid stays opaque until the snapshot that flies out of it covers the screen, then fades
+// on Core Animation (`GridExiting`) before unmounting when the flight lands.
+style GridShown
+  opacity=1
+  transition="none"
+
+style GridExiting
+  opacity=0
+  transition="opacity 80ms ease-out 180ms"
 
 fn gridEnter(still: bool, pinch: bool): string = still and not pinch ? "fade-in 120ms ease-out both" : "none"
-fn gridExit(still: bool, pinch: bool): string = pinch ? "none" : still ? "fade-out 120ms ease-out both" : "hold-then-fade 260ms linear both"
+fn gridExit(still: bool, pinch: bool): string = pinch ? "none" : still ? "fade-out 120ms ease-out both" : "none"
 
 style GridItem
   -exact-layout-transition="-exact-spring(420, 41, 1)"
@@ -305,8 +352,14 @@ style GridItem
 style StillGridItem
   -exact-layout-transition="none"
 
-// The white thumb of the control above the tab grid. It follows the pager's scroll: one page
-// of scroll moves it one segment (72 points and the 4-point gap). @ref LLP 0001#tab-pager
+// The white thumb of the control above the tab grid. Driven directly by `#pager`'s scroll timeline
+// (`--pager`) so it moves and stretches in the scroll's own frame with zero per-scroll state
+// updates or layout springs. @ref LLP 0001#tab-pager
+keyframes pager-thumb
+  0% translate="0px 0px" scale="1 1"
+  50% translate="38px 0px" scale="1.18 1"
+  100% translate="76px 0px" scale="1 1"
+
 style ThumbStill
   position="absolute"
   left=4
@@ -326,7 +379,8 @@ style SegmentThumb
   border-radius="radius.full"
   background-color="color.background"
   box-shadow="0 1px 3px rgba(0, 0, 0, 0.08)"
-  -exact-layout-transition="-exact-spring(324, 36, 1)"
+  animation="pager-thumb 1s linear both"
+  animation-timeline="--pager"
 
 // The close-all alert. Its timing is read frame by frame from the reference recording, at 60
 // frames a second. The grid behind washes out to white in about 250 ms. The words come in from
@@ -520,9 +574,8 @@ style StatusSlot
   height=24
   transform-origin="0% 50%"
 
-fn statusShift(shown: bool, past: bool, still: bool): string = shown or still ? "0px 0px" : past ? "0px -12px" : "0px 12px"
-fn statusScale(shown: bool, still: bool): number = shown or still ? 1 : 0.97
-fn statusMotion(shown: bool, still: bool): string = still ? (shown ? "opacity 180ms ease-out 40ms" : "opacity 120ms ease-out") : shown ? "opacity 220ms cubic-bezier(0.22, 1, 0.36, 1) 45ms, translate 300ms cubic-bezier(0.22, 1, 0.36, 1) 35ms, scale 280ms cubic-bezier(0.22, 1, 0.36, 1) 35ms" : "opacity 160ms ease-out, translate 220ms cubic-bezier(0.22, 1, 0.36, 1), scale 180ms ease-out"
+fn statusShift(shown: bool, past: bool, still: bool): string = shown or still ? "0px 0px" : past ? "0px -10px" : "0px 10px"
+fn statusMotion(shown: bool, still: bool): string = still ? (shown ? "opacity 160ms ease-out 20ms" : "opacity 110ms ease-out") : shown ? "opacity 180ms cubic-bezier(0.22, 1, 0.36, 1) 25ms, translate 220ms cubic-bezier(0.22, 1, 0.36, 1) 20ms" : "opacity 130ms ease-out, translate 170ms cubic-bezier(0.22, 1, 0.36, 1)"
 
 // Tooling subtitle beneath the active status phrase ("Extracting text…" -> "14 links · …").
 style StatusDetailSlotBox
@@ -534,7 +587,7 @@ style StatusDetailSlotBox
   transform-origin="0% 50%"
 
 fn statusDetailShift(shown: bool, past: bool, still: bool): string = shown or still ? "0px 0px" : past ? "0px -6px" : "0px 6px"
-fn statusDetailMotion(shown: bool, still: bool): string = still ? (shown ? "opacity 180ms ease-out 60ms" : "opacity 120ms ease-out") : shown ? "opacity 220ms cubic-bezier(0.22, 1, 0.36, 1) 95ms, translate 280ms cubic-bezier(0.22, 1, 0.36, 1) 85ms" : "opacity 130ms ease-out, translate 180ms ease-out"
+fn statusDetailMotion(shown: bool, still: bool): string = still ? (shown ? "opacity 160ms ease-out 30ms" : "opacity 110ms ease-out") : shown ? "opacity 180ms cubic-bezier(0.22, 1, 0.36, 1) 45ms, translate 200ms cubic-bezier(0.22, 1, 0.36, 1) 40ms" : "opacity 110ms ease-out, translate 150ms ease-out"
 
 style Skeleton
   position="absolute"
@@ -544,7 +597,7 @@ style Skeleton
   height="100%"
   overflow="clip"
   background-color="color.surface-raised"
-  -exact-exit-animation="fade-out 300ms ease-out both"
+  -exact-exit-animation="fade-out 220ms ease-out both"
 
 style SkeletonShine
   position="absolute"
@@ -563,5 +616,6 @@ style SkeletonStill
   height="100%"
   opacity=0
 
-// A picture over its skeleton. It fades in when it has loaded, and settles from 1.03 of its size.
-fn pictureMotion(still: bool): string = still ? "opacity 200ms ease-out" : "opacity 380ms cubic-bezier(0.22, 1, 0.36, 1), scale 600ms cubic-bezier(0.22, 1, 0.36, 1)"
+// A picture over its skeleton. Pure opacity fade avoids a long 600ms scale recapture tail inside
+// `summaryGlass`.
+fn pictureMotion(still: bool): string = still ? "opacity 180ms ease-out" : "opacity 240ms cubic-bezier(0.22, 1, 0.36, 1)"

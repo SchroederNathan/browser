@@ -4,12 +4,12 @@
 use Icon from "./icons.contract"
 use zoomSite, zoomFor, saveZoom from "./zoom.contract"
 use Favicon, initial, hostOf, isAddress, addressOf, shortAddress, faviconOf from "./address.contract"
-use BrowserTab, TabPage, TabCard, newTab, settleBackground, tabRequestReload, tabStartLoad, tabCommitLoad, tabFinishLoad, tabFailLoad, tabKickLoad, tabAdvanceLoad from "./tabs.contract"
+use BrowserTab, TabPage, TabCard, TabFlightCard, newTab, settleBackground, tabRequestReload, tabStartLoad, tabCommitLoad, tabFinishLoad, tabFailLoad, tabKickLoad, tabAdvanceLoad from "./tabs.contract"
 use SheetField, SearchSheet, MenuSheet from "./sheets.contract"
 use BinCard, CloseAllAlert from "./close-all.contract"
 use SummarySheet, SummaryPage, SummaryStart, SummaryDoc, SummaryDone from "./summary.contract"
 use languageModelAvailability, languageModelResponse, LanguageModelAvailability, LanguageModelResponse from "@exact/language-model"
-use Fly, SheetContent, SheetShell, BarSurface, chromeSpring, SheetPull, LoadBar, PictureIn, PictureOut, BarFill, AddressHere, AddressAway, AddressPresent, AddressDismiss, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, gridEnter, gridExit, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare, summaryFaviconAnim from "./design.contract"
+use Fly, SheetContent, SheetShell, BarSurface, chromeSpring, SheetPull, LoadBar, PictureIn, PictureOut, BarFill, AddressHere, AddressAway, AddressPresent, AddressDismiss, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, GridShown, GridExiting, gridEnter, gridExit, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare, summaryFaviconAnim from "./design.contract"
 
 font "Inter"
   100 900 = "assets/fonts/InterVariable.ttf"
@@ -49,6 +49,9 @@ component ExactBrowser
   resource viewport = exactViewport() as shape Viewport
 
   state tabs = [newTab("1", "https://expo.dev/", false, 1)]
+  // Closed tabs whose hidden web views wait briefly before teardown so grid/sheet animations
+  // settle without a synchronous WKWebView destruction hitch.
+  state retiredTabs: BrowserTab[] = []
   state current = "1"
   state handledIncoming = ""
   state siteZooms: string[] = [] persist
@@ -93,10 +96,11 @@ component ExactBrowser
   state leaving = false
   // A page finished loading: its snapshot is due.
   state snapDue = 0
-  // The tab grid's pager: the page it shows, and the offset it opens at.
+  // The tab grid's pager: `privatePage` updates at the midpoint; `pagerRestPrivate` updates only
+  // once the scroll settles on either page so `scrollLeft` stays in sync without interrupting
+  // smooth scrolling or swipes.
   state privatePage = false
-  state pagerStart = 0
-  state pagerFraction = 1
+  state pagerRestPrivate = false
   // The close-all alert: "none", or its phase (`CloseAllAlert`). `binCards` are the cards that
   // were in view when it opened, and their places in the grid. @ref LLP 0001#close-all
   state closing = "none"
@@ -125,6 +129,10 @@ component ExactBrowser
   // Increments each time a fresh summary starts, restarting the wgpu glass entrance sweep.
   // @ref LLP 0003#glass
   state summaryRun = 0
+  // Deferred warmup flags: availability checks and wgpu pipeline prewarming wait until after the
+  // page menu finishes opening so neither cold launch nor the menu transition stalls.
+  state deviceChecked = false
+  state menuWarmed = false
 
   // The screen, and the pane the controls sit in: the trailing half of a book fold, else all of it.
   derive w = viewport.width
@@ -141,7 +149,8 @@ component ExactBrowser
   // @ref LLP 0001#keyboard-height
   derive screenKey = `${w}x${h} `
   derive keyboardUp = viewport.keyboardHeight >= 120
-  derive keyboardSeen = match first(keyboards.filter(k => k.startsWith(screenKey))) { case some(k) => heightOf(k.slice(screenKey.length)), case none => 301 }
+  derive defaultKeyboard = w >= 430 ? 320 : 301
+  derive keyboardSeen = match first(keyboards.filter(k => k.startsWith(screenKey))) { case some(k) => heightOf(k.slice(screenKey.length)), case none => defaultKeyboard }
   derive keyboard = keyboardUp ? viewport.keyboardHeight : keyboardSeen
 
   derive open = sheet != "none"
@@ -159,16 +168,16 @@ component ExactBrowser
   derive recent = sortBy(tabs, t => t.seen, "desc")
   derive gridOrder = sortBy(tabs, t => t.gridRank, "desc")
   derive visibleOrder = pinching ? gridOrder.filter(t => t.id == current).concat(gridOrder.filter(t => t.id != current)) : gridOrder
+  derive mountedTabs = tabs.concat(retiredTabs)
   derive regularTabs = visibleOrder.filter(t => not t.private)
   derive privateTabs = visibleOrder.filter(t => t.private)
   derive shownTabs = privatePage ? privateTabs : regularTabs
-  derive thumbStretch = 76 * min(pagerFraction, 1 - pagerFraction)
   derive asking = closing != "none"
 
   // The summary. `pageText` reads the page, and `begun` starts the model; `reply` is the model's text
   // so far, read again while the model writes; `doc` is that text as blocks.
   // @ref LLP 0003#pipeline
-  resource device = languageModelAvailability() as shape LanguageModelAvailability else empty()
+  resource device = languageModelAvailability() when deviceChecked as shape LanguageModelAvailability else empty()
   mutation pageText as shape SummaryPage then pageRead
   mutation begun as shape SummaryStart
   mutation stopped as shape SummaryDone
@@ -184,7 +193,7 @@ component ExactBrowser
   derive replyText = answering and current(reply) ? reply.text : ""
   derive replyError = answering and current(reply) ? (match reply.error { case some(e) => e, case none => "" }) : ""
   derive writing = replyState == "generating" or replyState == "calling-tool"
-  resource doc = summaryDoc(job, replyText, not writing) as shape SummaryDoc else empty()
+  resource doc = summaryDoc(job, replyText, not writing) when job != "" as shape SummaryDoc else empty()
   derive summaryBlocks = answering and doc.job == job ? doc.blocks : []
   // The model ended and wrote nothing: it was stopped at once, or it declined the page.
   derive summaryEmpty = answering and not writing and current(doc) and doc.job == job and doc.total == 0
@@ -193,7 +202,7 @@ component ExactBrowser
   derive summaryError = summaryStep == "blocked" ? "unavailable" : summaryStep == "refused" ? pageError : summaryStep == "reading" ? "unreadable" : startError != "" ? startError : "failed"
   derive summaryReason = summaryStep == "blocked" ? (match device.reason { case some(r) => r, case none => "" }) : summaryStep == "refused" ? pageDetail : startError != "" ? startDetail : replyError
   // The page's own picture shows once the page is read.
-  derive pageShown = summaryStep == "ready" or summaryStep == "asked"
+  derive pageShown = summaryStep == "ready" or summaryStep == "checking" or summaryStep == "asked"
   derive modelWindow = match device.contextWindow { case some(n) => n, case none => 0 }
   derive summaryBusy = summaryPhase == "starting" or summaryPhase == "writing"
   derive awayIds = asking ? binCards.map(c => c.tab.id) : []
@@ -301,9 +310,20 @@ component ExactBrowser
   task binHold when closing == "hold"
     after(150, leaveCloseAll)
   task binGone when closing == "out"
-    after(220, closedAll)
+    after(260, closedAll)
   task binBack when closing == "back"
     after(400, closedAll)
+
+  // Prewarm wgpu pipelines and Shadow/CARenderer strictly after the page menu's 270 ms opening
+  // transition finishes and FrameClock is idle, so neither cold launch nor opening the menu drops
+  // frames. `languageModelAvailability()` waits until the user actually taps Summarize (after the
+  // optical entrance wave settles) so non-summary menu actions never pay its ~370 ms IPC stall.
+  task warmMenuTask when sheet == "menu" and not menuWarmed
+    after(420, warmMenu)
+  task resolveDevice when (summaryStep == "checking" or summaryStep == "checking-refused") and deviceChecked and current(device)
+    after(1, finishDeviceCheck)
+  task reapRetired when retiredTabs.length > 0 and not open and flight == "none" and not asking key=retiredTabs.length
+    after(900, clearRetired)
 
   // The model starts once the wgpu glass entrance wave is nearly settled (~1 s after the press),
   // so the model's main-thread setup never hitches the optical refraction sweep. @ref LLP 0003#timing
@@ -390,7 +410,7 @@ component ExactBrowser
         case some(t)
           pinching = true
           privatePage = activePrivate
-          pagerStart = activePrivate ? 0 : w
+          pagerRestPrivate = activePrivate
           captureScreenshot(`frame-${t.id}`, shotPath(t.id, t.shots + 1))
         case none
           pinching = false
@@ -423,7 +443,7 @@ component ExactBrowser
           captureScreenshot(`frame-${t.id}`, shotPath(t.id, t.shots + 1))
         case none
           screen = "tabs"
-          pagerStart = privatePage ? 0 : w
+          pagerRestPrivate = privatePage
   action coverLoaded
     if flight == "cover"
       showGrid()
@@ -431,15 +451,16 @@ component ExactBrowser
     leaving = false
     screen = "tabs"
     privatePage = activePrivate
-    pagerStart = activePrivate ? 0 : w
+    pagerRestPrivate = activePrivate
     flight = viewport.prefersReducedMotion ? "none" : "drop"
-    scrollIntoView((activePrivate ? "page-private-top" : "page-regular-top"), block="start", behavior="instant")
   // The snapshot covers the screen; it goes to its card, where the card is drawn now.
+  // Offsets are relative to the screen center (`transform-origin="50% 50%"`) so iOS lowers the
+  // flight straight to Core Animation.
   action shrink
     let card = frame(`preview-${current}`)
     if card.width > 0
-      flyX = card.x
-      flyY = card.y
+      flyX = card.x + card.width / 2 - w / 2
+      flyY = card.y + card.height / 2 - h / 2
       flyScale = card.width / w
       flight = "down"
     else
@@ -591,13 +612,17 @@ component ExactBrowser
     sheet = "none"
   action closeCurrent
     let rest = recent.filter(t => t.id != current and t.private == activePrivate)
+    if rest.length > 0
+      retiredTabs = retiredTabs.concat(tabs.filter(t => t.id == current))
     tabs = tabs.filter(t => t.id != current)
     current = match first(rest) { case some(t) => t.id, case none => "" }
     sheet = "none"
     if rest.length == 0
       screen = "tabs"
       privatePage = activePrivate
-      pagerStart = activePrivate ? 0 : w
+      pagerRestPrivate = activePrivate
+  action warmMenu
+    menuWarmed = true
   // Summarize: the page menu becomes the summary sheet, as tall as the screen allows. A summary
   // of this page that is there already shows again; the model is not asked twice.
   // @ref LLP 0003#sheet
@@ -616,7 +641,9 @@ component ExactBrowser
     summaryTry = 0
     summaryReopened = false
     summaryRun = summaryRun + 1
-    if device.availability != "available" or current == ""
+    if current == ""
+      summaryStep = "blocked"
+    else if deviceChecked and current(device) and device.availability != "available"
       summaryStep = "blocked"
     else
       summaryStep = "reading"
@@ -624,13 +651,37 @@ component ExactBrowser
       send pageText = readSummaryPage(`frame-${current}`)
   action pageRead
     if summaryStep == "reading"
-      summaryStep = pageError == "" ? "ready" : "refused"
+      if pageError == ""
+        summaryStep = "ready"
+      else if not deviceChecked or not current(device)
+        deviceChecked = true
+        summaryStep = "checking-refused"
+      else if device.availability != "available"
+        summaryStep = "blocked"
+      else
+        summaryStep = "refused"
   action askSummary
     if summaryStep == "ready"
-      summaryStep = "asked"
-      // The address comes from `tabs`, which also holds times. The source keeps no time.
-      // exact-accept type-performance-now-persisted
-      send begun = startSummary(`frame-${summaryTab}`, summaryFor, 0, modelWindow)
+      if not deviceChecked or not current(device)
+        deviceChecked = true
+        summaryStep = "checking"
+      else if device.availability != "available"
+        summaryStep = "blocked"
+      else
+        summaryStep = "asked"
+        // The address comes from `tabs`, which also holds times. The source keeps no time.
+        // exact-accept type-performance-now-persisted
+        send begun = startSummary(`frame-${summaryTab}`, summaryFor, 0, modelWindow)
+  action finishDeviceCheck
+    if summaryStep == "checking"
+      if device.availability != "available" or current == ""
+        summaryStep = "blocked"
+      else
+        summaryStep = "asked"
+        // exact-accept type-performance-now-persisted
+        send begun = startSummary(`frame-${summaryTab}`, summaryFor, 0, modelWindow)
+    else if summaryStep == "checking-refused"
+      summaryStep = device.availability != "available" ? "blocked" : "refused"
   action summarizeShorter
     let attempt = summaryTry + 1
     summaryTry = attempt
@@ -676,8 +727,11 @@ component ExactBrowser
 
   // The tab grid.
   action paged(x: number, y: number)
-    pagerFraction = max(0, min(1, x / w))
     privatePage = x < w / 2
+    if x <= 1
+      pagerRestPrivate = true
+    else if x >= w - 1
+      pagerRestPrivate = false
   action showPrivate
     scrollIntoView("page-private", block="nearest", inline="start", behavior="smooth")
   action showRegular
@@ -687,8 +741,8 @@ component ExactBrowser
     current = id
     let card = frame(`preview-${id}`)
     if card.width > 0 and not viewport.prefersReducedMotion
-      flyX = card.x
-      flyY = card.y
+      flyX = card.x + card.width / 2 - w / 2
+      flyY = card.y + card.height / 2 - h / 2
       flyScale = card.width / w
       flight = "lift"
     else
@@ -701,9 +755,13 @@ component ExactBrowser
     flyScale = 1
   action closeTab(id: string)
     let rest = recent.filter(t => t.id != id and t.private == privatePage)
+    if tabs.length > 1
+      retiredTabs = retiredTabs.concat(tabs.filter(t => t.id == id))
     tabs = tabs.filter(t => t.id != id)
     if id == current
       current = match first(rest) { case some(t) => t.id, case none => "" }
+  action clearRetired
+    retiredTabs = retiredTabs.slice(1)
   // The close-all alert. Close drops the cards into the bin; the tabs close when it has gone.
   action showCloseAll
     if closing == "lift"
@@ -727,6 +785,7 @@ component ExactBrowser
     closing = "out"
   action closedAll
     if closing == "out"
+      retiredTabs = retiredTabs.concat(tabs.filter(t => t.private == privatePage))
       tabs = tabs.filter(t => t.private != privatePage)
       if activePrivate == privatePage
         current = ""
@@ -740,7 +799,7 @@ component ExactBrowser
       // and still scrolls under both. @ref LLP 0001#page-insets
       // Every tab's page stays mounted. The front one stays shown, under the grid too: showing a
       // hidden frame again stalls. @ref LLP 0001#pages
-      for t in tabs key=t.id
+      for t in mountedTabs key=t.id
         iframe t.src id=`frame-${t.id}` hatch="page" data-top=`${viewport.safeAreaTop}` data-home=`${viewport.safeAreaBottom}` data-bar=`${barBottom + 56}` partition=(t.private ? "private" : "persist:browser") testId=`frame-${t.id}` title=t.title
           data-overview=(t.id == current and (not inTabs or pinching) and not open and not leaving and flight == "none" ? "ready" : "off")
           data-find=`${t.id == findTab ? findRequest : 0}`
@@ -754,17 +813,20 @@ component ExactBrowser
       if not inTabs and current == ""
         box position="absolute" left=0 top=0 width=w height=h background-color="color.surface"
 
-      if inTabs or pinching
-        column position="absolute" left=0 top=0 width=w height=h background-color="color.surface" color-scheme="light" timeline-scope="--pager" inert=asking animation=gridEnter(viewport.prefersReducedMotion, pinching) pointer-events=(pinching ? "none" : "auto") -exact-exit-animation=gridExit(viewport.prefersReducedMotion, pinching) testId="grid"
+      if inTabs or pinching or flight == "up"
+        column class=(flight == "up" ? GridExiting : GridShown) position="absolute" left=0 top=0 width=w height=h background-color="color.surface" color-scheme="light" timeline-scope="--pager" inert=(asking or flight == "up") animation=gridEnter(viewport.prefersReducedMotion, pinching) pointer-events=(pinching or flight == "up" ? "none" : "auto") -exact-exit-animation=gridExit(viewport.prefersReducedMotion, pinching) testId="grid"
           // Private tabs and regular tabs are two pages: a swipe, or a press on the control,
           // goes between them. @ref LLP 0001#tab-pager
-          scroll id="pager" position="absolute" left=0 top=0 width=w height=h display="flex" flex-direction="row" overflow-x="scroll" overflow-y="hidden" scroll-snap-type="x mandatory" scrollbar-width="none" scroll-timeline="--pager x" scrollLeft=pagerStart scroll=paged testId="pager"
+          scroll id="pager" position="absolute" left=0 top=0 width=w height=h display="flex" flex-direction="row" overflow-x="scroll" overflow-y="hidden" scroll-snap-type="x mandatory" scrollbar-width="none" scroll-timeline="--pager x" scrollLeft=(pagerRestPrivate ? 0 : w) scroll=paged testId="pager"
             TabPage(id="page-private", tabs=privateTabs, current=current, landing=(pinching and activePrivate), still=viewport.prefersReducedMotion, empty="No private tabs", width=w, height=h, top=gridTop, columns=columns, cardWidth=cardW, previewHeight=previewH, hingeGap=hingeGap, away=awayIds, open=openTab, close=closeTab)
             TabPage(id="page-regular", tabs=regularTabs, current=current, landing=(pinching and not activePrivate), still=viewport.prefersReducedMotion, empty="No tabs", width=w, height=h, top=gridTop, columns=columns, cardWidth=cardW, previewHeight=previewH, hingeGap=hingeGap, away=awayIds, open=openTab, close=closeTab)
           // The control is 156 by 48 with its 4-point padding inside, so the thumb (72 by 40) has 4
           // points on every side.
           row position="absolute" left=((w - 156) / 2) top=(gridInsetTop + 4) width=156 height=48 box-sizing="border-box" padding=4 gap=4 align-items="center" border-radius="radius.full" background-color="color.surface-raised"
-            box class=(viewport.prefersReducedMotion ? ThumbStill : SegmentThumb) left=(4 + (privatePage ? 0 : 76) - (privatePage or viewport.prefersReducedMotion ? 0 : thumbStretch)) width=(72 + (viewport.prefersReducedMotion ? 0 : thumbStretch))
+            if viewport.prefersReducedMotion
+              box class=ThumbStill translate=(privatePage ? "0px 0px" : "76px 0px")
+            else
+              box class=SegmentThumb
             button press=showPrivate class=Bare position="relative" width=72 height=44 margin="-2px 0px" display="flex" align-items="center" justify-content="center" border-radius="radius.full" aria-label="Private Tabs" aria-pressed=privatePage testId="private"
               Icon(symbol="symbol:sf/eyeglasses", size=20, color=(privatePage ? "color.text" : "color.text-secondary"), weight=500)
             button press=showRegular class=Bare position="relative" width=72 height=44 margin="-2px 0px" display="flex" align-items="center" justify-content="center" border-radius="radius.full" aria-label=`${regularTabs.length} ${regularTabs.length == 1 ? "tab" : "tabs"}` aria-pressed=(not privatePage) testId="regular"
@@ -776,7 +838,7 @@ component ExactBrowser
           match active
             case some(t)
               box position="absolute" left=(0 - w) top=0 width=cardW inert=true color-scheme="light"
-                TabCard(tab=t, faceId="flight", away=false, selected=true, width=cardW, previewHeight=previewH, open=openTab, close=closeTab)
+                TabFlightCard(tab=t, width=cardW, previewHeight=previewH)
             case none
               box display="none"
 
@@ -836,9 +898,12 @@ component ExactBrowser
               else if sheet == "menu"
                 scroll class=SheetContent flex=1 min-height=0 scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-left="space-4" padding-right="space-4" padding-bottom=(viewport.safeAreaBottom + 16) testId="sheet-scroll"
                   MenuSheet(closeTab=closeCurrent, sharePage=sharePage, canFind=(page.platform == "ios" and current != ""), findOnPage=findOnPage, canRequestDesktop=(page.platform == "ios"), desktopSite=(match active { case some(t) => t.desktopSite, case none => false }), toggleDesktopSite=toggleDesktopSite, later=later, summarize=summarize, percent=percent, site=site, setZoom=setZoom)
-                // Quietly prewarm the wgpu device and summaryGlass pipelines while the page menu
-                // is open, so tapping Summarize enters immediately at 60/120 fps with zero stall.
-                canvas surface=summaryGlass(-1, 0, glassBand, 1, 0) position="absolute" left=0 top=0 width=2 height=2 opacity=0 pointer-events="none" aria-hidden=true
+                // Quietly prewarm the wgpu device, summaryGlass pipelines, and Shadow/CARenderer
+                // AFTER the page menu finishes opening (`menuWarmed` at 420 ms), so neither
+                // opening the menu nor tapping Summarize stalls on cold GPU/CARenderer setup.
+                if menuWarmed
+                  canvas surface=summaryGlass(-1, 0, glassBand, 1, 0) position="absolute" left=0 top=0 width=2 height=2 opacity=0 pointer-events="none" aria-hidden=true
+                    box width=2 height=2
           else
             if inTabs
               button press=pressMiddle class=Bare position="absolute" left=0 top=0 width=midW height=sideSize aria-label="New Tab" inert=asking -exact-hit-slop="4px" testId="bar-middle"

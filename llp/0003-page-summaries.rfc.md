@@ -171,11 +171,10 @@ The values are in `design.contract` and `gpu/src/lib.rs`. They follow LLP 0001#m
 | What moves | How |
 | --- | --- |
 | Sheet content entrance | The wgpu `summaryGlass` surface brings the captured summary sheet upward from the bottom over 780 ms (after a 40 ms fade-in breath; 820 ms total, settling cleanly before `askModel` fires) through a sweeping curved optical glass meniscus: real convex refraction, neutral micro-dispersion, and continuous 26 pt → 0 pt multi-pass Gaussian deblurring. |
-| Status loader words | While waiting for the first words, `SummaryStatus` keeps all stage phrases mounted (`Reading page…` → `Analyzing page…` → `Summarizing…` → `Finding key points…` / `Writing summary…`, or `Trimming page to fit…` on retry) alongside a breathing `sparkles` symbol and a real tooling readout (`links`, `images`, `On device`). Tool swaps run a staggered vertical slot roll (`±12 pt`, `scale 0.97`, outgoing 160–220 ms / incoming 35–45 ms stagger over 220–300 ms) using pure opacity and transform transitions — no `filter: blur(...)` (`BoxFilter`) snapshots and no `every(frame)` shimmer loop. |
+| Status loader words | While waiting for the first words, `SummaryStatus` keeps all stage phrases mounted (`Reading page…` → `Analyzing page…` → `Summarizing…` → `Finding key points…` / `Writing summary…`, or `Trimming page to fit…` on retry) alongside a breathing `sparkles` symbol and a real tooling readout (`links`, `images`, `On device`). Tool swaps run a crisp vertical slot roll (`±10 pt`, outgoing 130–170 ms / incoming 180–220 ms) using pure opacity and translate transitions — no `filter: blur(...)` (`BoxFilter`) snapshots, no layout springs inside `summaryGlass`, and no `every(frame)` shimmer loop. |
 | Arriving blocks | Each new block (lead, heading, paragraph, bullet, image, link row) enters once with a 260 ms ease-out GPU layer fade and 6-point rise (`segBlockEnter` / `summary-block-in`), with no `BoxFilter` blurs, no per-word inline opacity transparency layers, and no `every(45)` polling timer. As tokens stream into the active block, its single CoreText paragraph updates in place. Reopening a cached summary renders immediately (`animation="none"`) without replaying the entrance. |
-| What is below the lead picture | The picture arrives when the page is read. `SummaryStatus` moves down on `-exact-spring(300, 30, 1)` (not `summary-body`, so streaming line wraps never trigger layout springs). |
 | An image skeleton | An angled band of light crosses the picture placeholder every 1.4 seconds, at one speed. |
-| A picture | It fades in over its skeleton in 380 ms and settles from 1.03 of its size. |
+| A picture | It fades in over its skeleton over 240 ms (pure opacity, avoiding a long scale recapture tail inside `summaryGlass`). |
 | Stop and Summarize Again | The two pictures trade places (`PictureIn`, `PictureOut`). |
 
 With Reduce Motion arriving blocks fade in over 180 ms without vertical travel, status words
@@ -197,14 +196,17 @@ transparent so the DOM children render normally.
 - **Blur pyramid:** Whenever `frame.children_generation` advances or the canvas resizes, six
   separable 9-tap Gaussian passes (5 linear-filtered taps each) build a 3-level blur pyramid
   (starting at 1/3 resolution on 3× Retina displays — 1/3, 1/6, 1/12 — for consistent point-space
-  bokeh with 56% less fill-rate and VRAM, and 1/2, 1/4, 1/8 on 1×–2× displays). During the 780 ms
-  entrance sweep, the full pyramid is built and reused across entrance frames. Once at rest
-  (`enter_t >= 1.0`), blur passes scissor to the bottom optical band only (~70% less blur fill-rate
-  on streaming and scroll updates), and Reduce Motion skips all blur passes. Resting and streaming
-  frames redraw on demand when `children_generation` advances rather than spinning idle display-link
-  frames while the model generates tokens.
+  bokeh with 56% less fill-rate and VRAM, and 1/2, 1/4, 1/8 on 1×–2× displays). When only the
+  captured `children` texture view updates at the same size (`rebind`), all 6 pyramid `MTLTexture`s,
+  uniform buffers, and downstream blur bind groups are reused in place (only level 0's input bind
+  group and the compose bind groups rebind). Fullscreen overwrite passes use `LoadOp::DontCare`.
+  During the 780 ms entrance sweep, the full pyramid is built and reused across entrance frames.
+  Once at rest (`enter_t >= 1.0`), blur passes scissor to the bottom optical band only (~70% less
+  blur fill-rate on streaming and scroll updates), and Reduce Motion skips all blur passes. Resting
+  and streaming frames redraw on demand when `children_generation` advances rather than spinning
+  idle display-link frames while the model generates tokens.
 - **Refraction and progressive blur:** `fs_compose` fast-paths pixels in the crisp reading zone
-  above the resting bottom lens (`enter_t >= 1.0`) to a single sharp texture sample + top fade. In
+  above the resting bottom lens (`enter_t >= 1.0`) to a single direct texture sample + top fade. In
   the curved lens and during entrance, it samples the sharp children and 3 blur levels continuously
   along a symmetric convex lens displacement (monotonic vertical curve + quadratic onset horizontal
   dome magnification so upright text never shears into fake italics), with whisper-subtle neutral
@@ -217,10 +219,12 @@ transparent so the DOM children render normally.
   the bottom edge of the screen without clipping. At the top, scrolled content glides cleanly behind
   the URL pill and fades linearly to transparent across the URL container zone (`92 pt → 38 pt`,
   with zero abrupt cutoff below the pill and zero bleed above it).
-- **Prewarm:** While the page menu is open (`sheet == "menu"`), a 2×2 invisible prewarm surface
-  (`run = -1`, `ChildrenMode::Overlay`) loads `ExactGpu` and caches the compiled `RenderPipeline`s
-  on the device (`SharedPipelines`, cleared on `device_lost`), so tapping Summarize enters at full
-  frame rate with zero cold-compile stall.
+- **Prewarm:** 420 ms after the page menu opens (`menuWarmed`, strictly after its 270 ms opening
+  transition finishes and `FrameClock` is idle), a 2×2 invisible prewarm surface (`run = -1`,
+  `ChildrenMode::Composite` with a 2×2 child box) loads `ExactGpu`, initializes `Shadow.shared` /
+  `CARenderer`, and caches the compiled `RenderPipeline`s on the device (`SharedPipelines`, cleared
+  on `device_lost`), so neither opening the page menu nor tapping Summarize stalls on cold GPU
+  setup.
 
 ## Timing
 
@@ -229,10 +233,14 @@ and the app's journal log, 2026-11-29 / 2026-11-30:
 
 - The first version read the page and started the model in one step at the press. That step took
   0.75 s (`languageModelAvailability` 0.37 s, `measureContextUsage` 0.14 s) and froze the entrance.
-- Now the page is read at the press, and `askModel` starts the model 850 ms after `pageRead`
-  (~0.9 s after the press), strictly after the 820 ms (`40 ms + 780 ms`) wgpu entrance sweep
-  settles. The view passes the model's window to `startSummary`, so data code does not ask for
-  availability.
+- Now `languageModelAvailability()` is deferred (`deviceChecked`) until `askSummary` fires 850 ms
+  after `pageRead` (or when `pageRead` fails, to report unavailability ahead of unreadable errors),
+  and `summaryDoc` is gated `when job != ""` and memoized for identical inputs. Cold launch never
+  touches Foundation Models or boots `app.ts`, dropping simulator cold launch `timeToInteractive`
+  from `574–910 ms` to `145–154 ms` (release build `145.0–148.3 ms`, `timeToFirstRender`
+  `61.6–65.0 ms`), and opening the page menu never pays the ~340–370 ms synchronous main-thread
+  availability IPC. The view passes the model's window to `startSummary`, so data code does not ask
+  for availability.
 - With the wgpu `summaryGlass` surface driving frames directly and prewarmed on the page menu, the
   temporary `entranceFrames` workaround was removed.
 - `[observed]` Live Apple Intelligence `perf frames live` benchmarks on the simulator

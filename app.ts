@@ -37,6 +37,9 @@ const refused = (error: string, detail = ''): Start => ({ ok: false, error, deta
 
 // The page that was read last, and the frame it is in. `startSummary` asks the model about it.
 let read: { frame: string; page: PageContent } | null = null;
+// Single-entry memo for `summaryDoc` so repeated reads with identical streaming state skip reparsing.
+let lastDocKey = '';
+let lastDocValue: Result<'summaryDoc'> | null = null;
 
 // A token is about three characters of English and about one character of a script such as
 // Chinese. This is an estimate from above for both.
@@ -106,7 +109,13 @@ const sources: Sources = {
     }
   },
   // The model's Markdown so far, as the blocks the sheet draws.
-  summaryDoc: ([job, text, done]) => ({ job, ...parseSummary(text, done, pages.get(job) ?? NO_REFS) }),
+  summaryDoc: ([job, text, done]) => {
+    const key = `${job}\0${done ? 1 : 0}\0${text}`;
+    if (lastDocValue !== null && key === lastDocKey) return lastDocValue;
+    lastDocKey = key;
+    lastDocValue = { job, ...parseSummary(text, done, pages.get(job) ?? NO_REFS) };
+    return lastDocValue;
+  },
   stopSummary: async ([job]) => {
     if (job) try { await abortLanguageModelResponse({ response: job }); } catch { /* it has ended */ }
     return { ok: true };

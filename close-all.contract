@@ -90,8 +90,9 @@ component CloseAllAlert
       // The grid behind fades to solid white with no transparency. It does not blur: on iOS a filter
       // is drawn as a picture of its box, and a picture of the grid stopped the frames for about 100 ms.
       box class=(shown ? WashIn : WashOut) background-color="veil.wash" aria-hidden=true testId="close-all-veil"
-      // The words and the buttons come in from a little larger, and leave the same way.
-      box class=(shown ? ScaleIn : ScaleOut)
+      // The non-interactive header and note scale cleanly on Core Animation (`ScaleIn`/`ScaleOut`);
+      // the interactive Cancel button sits as a sibling so its fade stays CA-lowered too.
+      box class=(shown ? ScaleIn : ScaleOut) pointer-events="none"
         box position="absolute" left=(centerX - textW / 2) top=top width=textW height=150
           column class=(shown ? FadeIn : FadeOut) width=textW height=150 align-items="center"
             box height=32 display="flex" align-items="center"
@@ -99,10 +100,10 @@ component CloseAllAlert
             text title class=TypeLg color="color.text" text-align="center" margin-top=14 testId="close-all-title"
             text message font-size=15 line-height="20px" font-weight=500 color="color.text-secondary" text-align="center" margin-top=8 testId="close-all-message"
             text "This can’t be undone." font-size=15 line-height="20px" font-weight=500 color="color.text-secondary" text-align="center"
-        button press=cancel class=Bare position="absolute" left=(centerX - buttonW / 2) top=(buttonTop + 60) width=buttonW height=44 display="flex" align-items="center" justify-content="center" testId="close-all-cancel"
-          text "Cancel" class=(shown ? FadeIn : FadeOut) font-size=17 font-weight=500 color="color.text-secondary"
         if others > 0
           text note class=(shown ? FadeIn : FadeOut) position="absolute" left=(centerX - textW / 2) bottom=(safeBottom + 24) width=textW font-size=12 font-weight=500 color="color.text-secondary" text-align="center" testId="close-all-note"
+      button press=cancel class=Bare position="absolute" left=(centerX - buttonW / 2) top=(buttonTop + 60) width=buttonW height=44 display="flex" align-items="center" justify-content="center" testId="close-all-cancel"
+        text "Cancel" class=(shown ? FadeIn : FadeOut) font-size=17 font-weight=500 color="color.text-secondary"
       // The Close button is the platform's prominent glass button, tinted with the danger red: the
       // whole button swells and lights under a finger. It shows while the alert is at rest (`blurred`).
       // On iOS a glass is not drawn while it or an ancestor fades or scales, so as the alert comes
