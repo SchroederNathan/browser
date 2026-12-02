@@ -108,6 +108,11 @@ These come from the request of 2026-11-30. `[confirmed]` Nathan Schroeder, 2026-
 37. Refreshing the page shows a loading bar along the bottom edge of the searchbar container,
     spanning its entire width.
 
+These come from the request of 2026-12-01. `[confirmed]` Nathan Schroeder, 2026-12-01.
+
+38. Going to the close-all alert fades the background to solid white (`#ffffff`, no transparency)
+    rather than semi-transparent white.
+
 ## Design system
 
 The Paper page "Browser Design System" (Tailwind neutral, Inter, v0.1) gives a palette, eight
@@ -610,7 +615,7 @@ can pass between the bin's opening and the bin's body.
 | Phase | What happens |
 | --- | --- |
 | `lift` | The alert is drawn in its first state and the copies are on their cards. 16 ms later: `in`. |
-| `in` | The grid washes out to white. The words come in from 1.08 times their size. Each copy flies to its place in the stack, turns, scales down in 240 ms, and rises 120 points over the bin. 110 ms later: `rest`. |
+| `in` | The grid fades to solid white (`paper-white`, `#ffffff`, no transparency). The words come in from 1.08 times their size. Each copy flies to its place in the stack, turns, scales down in 240 ms, and rises 120 points over the bin. 110 ms later: `rest`. |
 | `rest` | The copies sink into the bin. What is outside the bin below its rim is cut off from now on. 260 ms later: `ready`. |
 | `ready` | The copies are at rest. Their blur shows, and the bin's thick frost fades away over it. |
 | `drop` | Close: the copies fall through the bin's bottom, out of sight. 130 ms later: `hold`. |
@@ -653,7 +658,7 @@ alert:
   than the empty bin's hold. The tabs close when the alert has gone.
 - `[observed]` On iOS a glass or blur view is not drawn while an ancestor's opacity or scale
   changes. A `backgroundMaterial` wash and a glass bin disappeared at once instead of fading.
-  So the wash is a white fill, the bin is a frosted fill, and no ancestor of the Close button's
+  So the wash is an opaque white fill (`veil.wash = paper-white`, requirement 38), the bin is a frosted fill, and no ancestor of the Close button's
   glass fades or scales. The glass does not scale with the words.
 - `[observed]` A red fill inside a `glassInteractive` box, clipped to the box. Under a finger the
   fill and the label swelled, and the button's outline did not. The Close button is the
