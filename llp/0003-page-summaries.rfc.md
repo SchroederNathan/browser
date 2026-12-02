@@ -42,8 +42,8 @@ These come from the request. `[confirmed]` Nathan Schroeder, 2026-11-29.
 | Read the page | `readSummaryPage` in `app.ts`, `READ_PAGE` in `summary.ts` | `evaluate` from `@exact/browser-automation` runs one script in the tab's frame. The script returns the article's text, its pictures and its links. |
 | Ask the model | `startSummary` in `app.ts` | `createLanguageModel` and `promptStreaming` from `@exact/language-model`. |
 | Read the answer | `reply` in `app.contract` | `languageModelResponse` is read again while the model writes. |
-| Make blocks | `summaryDoc` in `app.ts`, `parseSummary` in `summary.ts` | The Markdown so far becomes blocks of words. |
-| Draw | `SummarySheet` in `summary.contract` | The blocks, a word at a time. |
+| Make blocks | `summaryDoc` in `app.ts`, `parseSummary` in `summary.ts` | The Markdown so far becomes blocks of style-coalesced inline runs. |
+| Draw | `SummarySheet` in `summary.contract` | Each block as one native CoreText paragraph that glides in on arrival. |
 
 `summaryStep` in `app.contract` says where a summary is: `reading`, `ready`, `asked`, or `blocked`
 and `refused` when there is none.
@@ -104,8 +104,9 @@ pictures. Its unit tests are `tests/summary.test.ts` (`bun test tests/summary.te
 - A picture on its own line becomes a picture block.
 - While the model writes, the unfinished end is not drawn: the last word, an open link, a bare list
   marker. So a word or a link is drawn once, whole. A row never changes its kind.
-- Every part has a place in one order (`n`). The view shows the parts whose place is below
-  `revealed`.
+- Adjacent text of the same style (`bold`, `italic`, `code`, `href`) is coalesced into one inline run
+  with whitespace kept outside link underlines and monospace spans, cutting node and FFI volume by
+  5–8× compared to per-word runs. Each block keeps a stable id and order (`n`).
 
 ## Sheet
 
@@ -121,10 +122,14 @@ closes.
 
 ### Top row
 
-The top row is `SheetField` in the mode `"summary"`. The address stays where the page menu has it.
-The page menu's controls blur out, and the summary's blur in at the same places: Close Summary at the
-leading side, which returns to the page menu, and Stop at the trailing side. Stop becomes Summarize
-Again when the model is done. The two pictures trade places as the bar's pictures do.
+The top row is `SheetField` in the mode `"summary"`. The address stays centered in the top pill
+container beside the site's 18-point favicon (`summary-favicon`), bounded clear of the leading and
+trailing controls (`left=56`, `right=56`). The redundant host + "Summary" subheader row above the
+page title was removed so the website name is not repeated above the title. The page menu's controls
+blur out, and the summary's blur in at the same places: Close Summary at the leading side, which
+returns to the page menu, and Stop at the trailing side. Stop becomes Summarize Again when the model
+is done. The two pictures trade places as the bar's pictures do. `[confirmed]` Nathan Schroeder,
+2026-11-30.
 
 ### When there is no summary
 
@@ -153,7 +158,11 @@ The Paper file has no design for the summary. The sheet uses the design system's
 | A link in the text | weight 700, a rule under it | `color.text`, rule `color.text-disabled` |
 | A link's row | `TypeBase` over `TypeXs` | `color.text`, `color.text-secondary` |
 
-A screen reader hears a block as one text (`aria-label` on the block). The words are hidden from it.
+Each text block renders as one native CoreText `text` paragraph containing style-coalesced inline
+`text` runs (`SummaryText`), rather than one wrapped flex box or inline node per word. This preserves
+native kerning, wrapping, inline link taps, and accessibility (VoiceOver reads paragraphs and inline
+links directly) while cutting the layer tree inside `summaryGlass` from hundreds of word layers down
+to one layer per block and a handful of runs per paragraph.
 
 ## Motion
 
@@ -161,18 +170,17 @@ The values are in `design.contract` and `gpu/src/lib.rs`. They follow LLP 0001#m
 
 | What moves | How |
 | --- | --- |
-| Sheet content entrance | The wgpu `summaryGlass` surface brings the captured summary sheet upward from the bottom over 1.05 s (after a 50 ms fade-in breath) through a sweeping curved optical glass meniscus: real convex refraction, neutral micro-dispersion, and continuous 26 pt → 0 pt multi-pass Gaussian deblurring. |
-| Status loader words | While waiting for the first words, `SummaryStatus` keeps all stage phrases mounted (`Reading page…` → `Analyzing page…` → `Summarizing…` → `Finding key points…` / `Writing summary…`, or `Trimming page to fit…` on retry) alongside a breathing `sparkles` symbol and a real tooling readout (`links`, `images`, `On device`). Tool swaps run a staggered optical blur-dissolve vertical roll (`±12 pt`, `blur(4px)`, `scale 0.97`, outgoing 170–240 ms / incoming 35–45 ms stagger over 220–320 ms) so outgoing and incoming phrases stay vertically separated with zero glyph collision, followed by a delayed counter-translated `mask-image` silver shimmer beam sweeping cleanly across native CoreText. |
-| A word | It is drawn clear, blurred 4 points and 6 points low. It comes into view over 320 ms on the smooth ease-out. |
-| The pace of the words | Every 36 ms the count of shown parts grows by one, or by a fourteenth of the parts that wait. The text is steady while the model writes in bursts. |
-| What is below the lead picture | The picture arrives when the page is read. What is below it moves down on `-exact-spring(300, 30, 1)`. |
+| Sheet content entrance | The wgpu `summaryGlass` surface brings the captured summary sheet upward from the bottom over 780 ms (after a 40 ms fade-in breath; 820 ms total, settling cleanly before `askModel` fires) through a sweeping curved optical glass meniscus: real convex refraction, neutral micro-dispersion, and continuous 26 pt → 0 pt multi-pass Gaussian deblurring. |
+| Status loader words | While waiting for the first words, `SummaryStatus` keeps all stage phrases mounted (`Reading page…` → `Analyzing page…` → `Summarizing…` → `Finding key points…` / `Writing summary…`, or `Trimming page to fit…` on retry) alongside a breathing `sparkles` symbol and a real tooling readout (`links`, `images`, `On device`). Tool swaps run a staggered vertical slot roll (`±12 pt`, `scale 0.97`, outgoing 160–220 ms / incoming 35–45 ms stagger over 220–300 ms) using pure opacity and transform transitions — no `filter: blur(...)` (`BoxFilter`) snapshots and no `every(frame)` shimmer loop. |
+| Arriving blocks | Each new block (lead, heading, paragraph, bullet, image, link row) enters once with a 260 ms ease-out GPU layer fade and 6-point rise (`segBlockEnter` / `summary-block-in`), with no `BoxFilter` blurs, no per-word inline opacity transparency layers, and no `every(45)` polling timer. As tokens stream into the active block, its single CoreText paragraph updates in place. Reopening a cached summary renders immediately (`animation="none"`) without replaying the entrance. |
+| What is below the lead picture | The picture arrives when the page is read. `SummaryStatus` moves down on `-exact-spring(300, 30, 1)` (not `summary-body`, so streaming line wraps never trigger layout springs). |
 | An image skeleton | An angled band of light crosses the picture placeholder every 1.4 seconds, at one speed. |
 | A picture | It fades in over its skeleton in 380 ms and settles from 1.03 of its size. |
 | Stop and Summarize Again | The two pictures trade places (`PictureIn`, `PictureOut`). |
 
-With Reduce Motion a word fades in 200 ms and does not move or blur, status words cross-fade without
-vertical travel or the shimmer beam, image skeletons have no band of light, and `summaryGlass`
-replaces the optical rise and blur with a 220 ms opacity fade-in.
+With Reduce Motion arriving blocks fade in over 180 ms without vertical travel, status words
+cross-fade without vertical travel, image skeletons have no band of light, and `summaryGlass` skips
+the blur pyramid and replaces the optical rise with a 220 ms opacity fade-in.
 
 *Agent decision.* The text does not scroll by itself while the model writes. A person reads from the
 top, and a text that moves under the eye is hard to read.
@@ -188,13 +196,20 @@ transparent so the DOM children render normally.
 
 - **Blur pyramid:** Whenever `frame.children_generation` advances or the canvas resizes, six
   separable 9-tap Gaussian passes (5 linear-filtered taps each) build a 3-level blur pyramid
-  (1/2, 1/4, and 1/8 resolution). Static frames reuse the cached pyramid with a single composite
-  pass, and resting frames return `false` from `render()` for zero idle GPU cost.
-- **Refraction and progressive blur:** `fs_compose` samples the sharp children and 3 blur levels
-  continuously along a symmetric convex lens displacement (monotonic vertical curve + quadratic
-  onset horizontal dome magnification so upright text never shears into fake italics), with
-  whisper-subtle neutral crown-glass micro-dispersion along the curved bevel and content-aware
-  Fresnel specular light. When the bottom of the sheet is empty, no fog or bar is drawn.
+  (starting at 1/3 resolution on 3× Retina displays — 1/3, 1/6, 1/12 — for consistent point-space
+  bokeh with 56% less fill-rate and VRAM, and 1/2, 1/4, 1/8 on 1×–2× displays). During the 780 ms
+  entrance sweep, the full pyramid is built and reused across entrance frames. Once at rest
+  (`enter_t >= 1.0`), blur passes scissor to the bottom optical band only (~70% less blur fill-rate
+  on streaming and scroll updates), and Reduce Motion skips all blur passes. Resting and streaming
+  frames redraw on demand when `children_generation` advances rather than spinning idle display-link
+  frames while the model generates tokens.
+- **Refraction and progressive blur:** `fs_compose` fast-paths pixels in the crisp reading zone
+  above the resting bottom lens (`enter_t >= 1.0`) to a single sharp texture sample + top fade. In
+  the curved lens and during entrance, it samples the sharp children and 3 blur levels continuously
+  along a symmetric convex lens displacement (monotonic vertical curve + quadratic onset horizontal
+  dome magnification so upright text never shears into fake italics), with whisper-subtle neutral
+  crown-glass micro-dispersion along the curved bevel and content-aware Fresnel specular light. When
+  the bottom of the sheet is empty, no fog or bar is drawn.
 - **Scrolling:** `summaryGlass` spans the full height of `SheetShell` plus the sheet's 44 pt bottom
   overhang behind the floating URL container (`SheetField`), with `padding-top=86` on the inner
   `scroll` so resting content starts at `y = 94 pt` untouched. At the bottom, refracted and blurred
@@ -215,11 +230,27 @@ and the app's journal log, 2026-11-29 / 2026-11-30:
 - The first version read the page and started the model in one step at the press. That step took
   0.75 s (`languageModelAvailability` 0.37 s, `measureContextUsage` 0.14 s) and froze the entrance.
 - Now the page is read at the press, and `askModel` starts the model 850 ms after `pageRead`
-  (~1.0 s after the press), once the wgpu entrance sweep is nearly settled. The view passes the
-  model's window to `startSummary`, so data code does not ask for availability.
+  (~0.9 s after the press), strictly after the 820 ms (`40 ms + 780 ms`) wgpu entrance sweep
+  settles. The view passes the model's window to `startSummary`, so data code does not ask for
+  availability.
 - With the wgpu `summaryGlass` surface driving frames directly and prewarmed on the page menu, the
-  temporary `entranceFrames` workaround was removed. Recordings on 2026-11-30 showed zero missed
-  frames across the entire 1.05 s entrance sweep from press to model start.
+  temporary `entranceFrames` workaround was removed.
+- `[observed]` Live Apple Intelligence `perf frames live` benchmarks on the simulator
+  (`iPhone18,2`, iOS 27.2, 60 Hz, 2026-11-30) before and after removing `BoxFilter` blurs,
+  coalescing inline CoreText runs, eliminating the `every(frame)` shimmer and `every(45)` reveal
+  timers, scissoring resting blur passes to the bottom lens, and scaling 3× pyramids to 1/3 res:
+  - Entrance sweep: `48.54 FPS` (10/53 missed, max work `96–192 ms`) → `57.8–58.9 FPS` (1–2 missed,
+    max work `21.5–23.0 ms`).
+  - Streaming & completion: `51.88 FPS` (18/133 missed, max work `192–384 ms`, 52 frames still
+    ticking post-stream) → `60.00 FPS` (0/75 missed on steady stream, p99 frame time `16.5–17.0 ms`,
+    max work `24–48 ms`, `0` idle frames post-stream).
+  - Reopening a cached summary & editing address from summary: `59.2–60.0 FPS` (0 missed).
+  - State/DOM epochs through full summary: `766` → `44` (~94% fewer); summary body nodes: `~300` →
+    `44`.
+- `[observed]` Under Exact `pin-89c09a3`, resizing an existing multi-line CoreText `text` view's
+  frame height inside a `ChildrenMode::Composite` canvas (`summaryGlass`) left `Shadow` capturing
+  that paragraph blank. Fixed upstream in `expo/exact#2421` (included in Exact `27060944f`), so
+  `SummaryText` paragraphs update in place without a remount workaround.
 - The first words came ~3.5–4 s after the press. Apple Intelligence ran in the simulator booted
   with SimSlim and `--except siri`, which keeps the Siri and Intelligence services.
 

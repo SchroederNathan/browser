@@ -7,7 +7,7 @@ const refs: PageRefs = {
   links: [{ href: 'https://example.com/a', text: 'Alpha guide' }, { href: 'https://docs.example.org/b', text: 'Beta docs' }],
   images: [{ src: 'https://example.com/one.jpg', alt: 'A chart of sales', width: 1200, height: 800 }],
 };
-const words = (doc: ReturnType<typeof parseSummary>, i: number) => doc.blocks[i]!.segs.map((s) => s.text + (s.gap ? ' ' : '')).join('');
+const words = (doc: ReturnType<typeof parseSummary>, i: number) => doc.blocks[i]!.segs.map((s) => s.text).join('');
 
 test('blocks: a lead, a heading, bullets, a picture and link rows', () => {
   const doc = parseSummary([
@@ -26,28 +26,27 @@ test('blocks: a lead, a heading, bullets, a picture and link rows', () => {
   expect(doc.blocks.map((b) => b.kind)).toEqual(['lead', 'h', 'li', 'li', 'image', 'h', 'link']);
   expect(words(doc, 0)).toBe('Sales rose 12% this year, the report says.');
   const lead = doc.blocks[0]!.segs;
-  expect(lead.filter((s) => s.bold).map((s) => s.text)).toEqual(['rose', '12%']);
+  expect(lead.filter((s) => s.bold).map((s) => s.text)).toEqual(['rose 12%']);
   expect(lead.find((s) => s.text === 'report')!.href).toBe('https://example.com/a');
-  expect(lead.find((s) => s.text === 'report')!.gap).toBe(true);
-  expect(lead.at(-1)!.text).toBe('says.');
+  expect(lead.at(-1)!.text).toBe(' says.');
   expect(doc.blocks[3]!.marker).toBe('1.');
   expect(doc.blocks[4]!.src).toBe('https://example.com/one.jpg');
   expect(doc.blocks[4]!.ratio).toBe(1.5);
   expect(doc.blocks[6]).toMatchObject({ kind: 'link', href: 'https://example.com/a', title: 'Alpha guide', host: 'example.com' });
   // A bullet that is only a link the page does not have is left out. Inside a sentence, such a
-  // link stays as text.
+  // link stays as coalesced plain text.
   const made = parseSummary('See [this](https://evil.example/x) now.', true, refs);
-  expect(made.blocks[0]!.segs.map((s) => [s.text, s.href])).toEqual([['See', ''], ['this', ''], ['now.', '']]);
-  // Every part and every row has its own place in the order.
-  const order = doc.blocks.flatMap((b) => (b.segs.length > 0 ? b.segs.map((s) => s.n) : [b.n]));
+  expect(made.blocks[0]!.segs.map((s) => [s.text, s.href])).toEqual([['See this now.', '']]);
+  // Every block has its own place in the order.
+  const order = doc.blocks.map((b) => b.n);
   expect(order).toEqual(order.map((_, i) => i));
   expect(doc.total).toBe(order.length);
 });
 
-test('a link ends before the punctuation after it', () => {
-  const doc = parseSummary('See [the guide](L1).', true, refs);
-  expect(doc.blocks[0]!.segs.map((s) => [s.text, s.href !== '', s.gap, s.join])).toEqual([
-    ['See', false, true, false], ['the', true, true, true], ['guide', true, false, false], ['.', false, false, false],
+test('a link stays tight around its words and ends before trailing space or punctuation', () => {
+  const doc = parseSummary('See [the guide](L1). Read [the guide](L1) now.', true, refs);
+  expect(doc.blocks[0]!.segs.map((s) => [s.text, s.href !== ''])).toEqual([
+    ['See ', false], ['the guide', true], ['. Read ', false], ['the guide', true], [' now.', false],
   ]);
 });
 
@@ -102,8 +101,8 @@ test('the prompt keeps the start and the end of a long page inside its budget', 
 test('a bold term that names a link of the page becomes that link, and the links are listed', () => {
   const doc = parseSummary('The **Alpha guide** explains it. Read the **beta docs**, and the **Gamma** notes.', true, refs);
   const lead = doc.blocks[0]!.segs;
-  expect(lead.filter((s) => s.href === 'https://example.com/a').map((s) => s.text)).toEqual(['Alpha', 'guide']);
-  expect(lead.filter((s) => s.href === 'https://docs.example.org/b').map((s) => s.text)).toEqual(['beta', 'docs']);
+  expect(lead.filter((s) => s.href === 'https://example.com/a').map((s) => s.text)).toEqual(['Alpha guide']);
+  expect(lead.filter((s) => s.href === 'https://docs.example.org/b').map((s) => s.text)).toEqual(['beta docs']);
   expect(lead.find((s) => s.text === 'Gamma')!.href).toBe('');
   expect(doc.blocks.slice(1).map((b) => [b.kind, b.title, b.host])).toEqual([['link', 'Alpha guide', 'example.com'], ['link', 'Beta docs', 'docs.example.org']]);
   // While the model writes, an open bold run is not a link yet, and no rows are added.

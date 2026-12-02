@@ -50,7 +50,7 @@ component SheetField
             inputmode="search" enterkeyhint="go" autocapitalize="none" autocorrect="off" spellcheck=false
       else
         // The address is the bar's own text, flown here (app.contract). A press on it edits it.
-        button press=editAddress class=Bare position="absolute" left=88 right=88 top=0 height=52 aria-label="Edit Address" testId="menu-address"
+        button press=editAddress class=Bare position="absolute" left=(reading ? 56 : 88) right=(reading ? 56 : 88) top=0 height=52 aria-label="Edit Address" testId="menu-address"
       row class=(paging ? TrailingIn : TrailingOut) position="absolute" right=8 top=6 inert=(not paging)
         button press=copyLink class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Copy Link" testId="menu-copy"
           Icon(symbol="symbol:link", size=17, color="color.text", weight=500)

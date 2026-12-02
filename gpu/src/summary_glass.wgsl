@@ -89,6 +89,17 @@ fn srgb_to_linear_ch(c: f32) -> f32 {
     return pow((c + 0.055) / 1.055, 2.4);
 }
 
+fn premul_srgb_to_linear(c: vec4f) -> vec4f {
+    let a = max(c.a, 1e-5);
+    let straight = clamp(c.rgb / a, vec3f(0.0), vec3f(1.0));
+    let lin = vec3f(
+        srgb_to_linear_ch(straight.r),
+        srgb_to_linear_ch(straight.g),
+        srgb_to_linear_ch(straight.b),
+    );
+    return vec4f(lin * c.a, c.a);
+}
+
 // Bounds-masked sample of one pyramid texture so out-of-frame pixels stay transparent.
 fn sample_masked(tex: texture_2d<f32>, uv: vec2f) -> vec4f {
     let c = textureSampleLevel(tex, smp, uv, 0.0);
@@ -172,16 +183,20 @@ fn fs_compose(in: VertexOut) -> @location(0) vec4f {
     // Under Reduce Motion: crisp sharp content with a clean opacity fade-in, no warp or blur.
     if u.still > 0.5 {
         let fade = smoothstep(0.0, 1.0, u.enter_t);
-        var c = sample_masked(tex0, uv) * (fade * top_fade);
+        let c = sample_masked(tex0, uv) * (fade * top_fade);
         if u.is_srgb > 0.5 {
-            let a = max(c.a, 1e-5);
-            let straight = clamp(c.rgb / a, vec3f(0.0), vec3f(1.0));
-            let lin = vec3f(
-                srgb_to_linear_ch(straight.r),
-                srgb_to_linear_ch(straight.g),
-                srgb_to_linear_ch(straight.b),
-            );
-            c = vec4f(lin * c.a, c.a);
+            return premul_srgb_to_linear(c);
+        }
+        return c;
+    }
+
+    // Fast path at rest (`enter_t >= 1.0`) for the crisp reading area above the bottom optical
+    // glass lens (~75–80% of screen pixels): one sharp texture sample, zero blur/lens/Fresnel
+    // work, and zero reads outside the band-scissored blur pyramid.
+    if u.enter_t >= 0.999 && pt.y < size.y - u.band - 14.0 {
+        let c = sample_masked(tex0, uv) * top_fade;
+        if u.is_srgb > 0.5 {
+            return premul_srgb_to_linear(c);
         }
         return c;
     }
@@ -286,14 +301,7 @@ fn fs_compose(in: VertexOut) -> @location(0) vec4f {
     out_rgb = min(out_rgb, vec3f(out_a));
 
     if u.is_srgb > 0.5 {
-        let a = max(out_a, 1e-5);
-        let straight = clamp(out_rgb / a, vec3f(0.0), vec3f(1.0));
-        let lin = vec3f(
-            srgb_to_linear_ch(straight.r),
-            srgb_to_linear_ch(straight.g),
-            srgb_to_linear_ch(straight.b),
-        );
-        return vec4f(lin * out_a, out_a);
+        return premul_srgb_to_linear(vec4f(out_rgb, out_a));
     }
 
     return vec4f(out_rgb, out_a);

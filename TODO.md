@@ -42,7 +42,7 @@ Summarize works on a device with Apple Intelligence (LLP 0003). Code: `summary.c
 - [ ] A long page. The model reads the start and the end of the page; the middle is left out.
 - [ ] Keep a summary across launches. A summary is state in memory now, and only the newest is kept.
 - [ ] Open a link of the summary in a new tab. A press opens it in the summary's tab now.
-- [ ] Select and copy the summary's text. Each word is its own box, so the text cannot be selected.
+- [ ] Select and copy the summary's text. Blocks render as native paragraphs now, without text selection enabled yet.
 
 ## Private tabs
 
