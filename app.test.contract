@@ -180,6 +180,7 @@ test "a control that is not built yet changes nothing"
 test "Summarize turns the page menu into the summary sheet, and its close button returns to the menu"
   tap "bar-menu"
   clock settle
+  expect tree missing "summary-favicon"
   tap "menu-summarize"
   expect state sheet == "summary"
   expect state sheetTall == true
@@ -188,13 +189,19 @@ test "Summarize turns the page menu into the summary sheet, and its close button
   clock settle
   expect tree has "summary-sheet"
   expect tree has "summary-title"
+  expect tree has "summary-favicon"
   expect tree missing "menu-sheet"
+  expect layout "summary-favicon" left >= layout "summary-close" right
+  expect layout "summary-favicon" right <= layout "address-label" left
+  expect layout "summary-favicon" top >= layout "sheet-field" top
+  expect layout "summary-favicon" bottom <= layout "sheet-field" bottom
   tap "summary-close"
   expect state sheet == "menu"
   expect state sheetTall == false
   clock settle
   expect tree has "menu-sheet"
   expect tree missing "summary-sheet"
+  expect tree missing "summary-favicon"
 
 test "a press beside the summary sheet closes it, and the summary is kept for its page"
   tap "bar-menu"

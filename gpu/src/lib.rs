@@ -8,10 +8,11 @@ use std::rc::Rc;
 
 const WGSL: &str = include_str!("summary_glass.wgsl");
 
-/// Duration of the entrance refraction + progressive-blur rise wave (ms).
-const ENTRANCE_MS: f64 = 1050.0;
+/// Duration of the entrance refraction + progressive-blur rise wave (ms). Finishes cleanly
+/// before `askModel` (~880–930 ms after tap) so model setup never hitches the optical sweep.
+const ENTRANCE_MS: f64 = 780.0;
 /// Short breath before the content emerges so the page menu fades clear first (ms).
-const ENTRANCE_DELAY_MS: f64 = 50.0;
+const ENTRANCE_DELAY_MS: f64 = 40.0;
 /// Duration of the opacity cross-fade under Reduce Motion (ms).
 const REDUCED_ENTRANCE_MS: f64 = 220.0;
 /// Exponential smoothing time constant for live streaming state (ms).
@@ -122,6 +123,9 @@ fn clear_shared_pipelines() {
 /// One level of the separable Gaussian blur pyramid: `tmp` (after horizontal pass) and `out`
 /// (after vertical pass).
 struct BlurLevel {
+    width: u32,
+    height: u32,
+    div: u32,
     tmp_view: wgpu::TextureView,
     out_view: wgpu::TextureView,
     h_group: wgpu::BindGroup,
@@ -131,6 +135,7 @@ struct BlurLevel {
 struct Pyramid {
     src_width: u32,
     src_height: u32,
+    base_div: u32,
     levels: [BlurLevel; 3],
 }
 
@@ -168,6 +173,9 @@ pub struct SummaryGlass {
     rebind: bool,
     pyramid_generation: u32,
     pyramid_dirty: bool,
+    /// True when the cached blur pyramid covers the full frame (needed during the 780 ms
+    /// entrance wave). At rest, blur passes scissor to the bottom optical band only.
+    pyramid_full: bool,
     gpu: Option<Gpu>,
 }
 
@@ -190,6 +198,7 @@ impl Default for SummaryGlass {
             rebind: true,
             pyramid_generation: 0,
             pyramid_dirty: true,
+            pyramid_full: false,
             gpu: None,
         }
     }
@@ -358,12 +367,16 @@ impl Surface for SummaryGlass {
 
         let gpu = self.gpu.as_mut().unwrap();
         let shared = &gpu.shared;
+        let dpr = frame.scale.max(1.0);
+        // On 3x Retina displays, start the blur pyramid at 1/3 resolution (point-space) instead
+        // of 1/2: identical silky point-space bokeh with 56% less blur fill-rate and VRAM.
+        let base_div = if dpr >= 2.5 { 3u32 } else { 2u32 };
 
-        // Rebuild pyramid textures if size or children texture view changed.
+        // Rebuild pyramid textures if size, DPR divisor, or children texture view changed.
         let need_new_pyramid = gpu
             .pyramid
             .as_ref()
-            .is_none_or(|p| p.src_width != w || p.src_height != h)
+            .is_none_or(|p| p.src_width != w || p.src_height != h || p.base_div != base_div)
             || self.rebind;
 
         if need_new_pyramid {
@@ -376,6 +389,7 @@ impl Surface for SummaryGlass {
                 src_view,
                 w,
                 h,
+                base_div,
             );
             gpu.compose_groups = build_compose_groups(
                 device,
@@ -390,6 +404,7 @@ impl Surface for SummaryGlass {
             gpu.pyramid = Some(pyramid);
             self.rebind = false;
             self.pyramid_dirty = true;
+            self.pyramid_full = false;
         }
 
         if frame.children_generation != self.pyramid_generation {
@@ -397,25 +412,43 @@ impl Surface for SummaryGlass {
             self.pyramid_dirty = true;
         }
 
-        // Only re-run the separable Gaussian pyramid passes when the captured children changed.
-        if has_children && self.pyramid_dirty {
+        // Only re-run the separable Gaussian pyramid passes when the captured children changed
+        // (or when entering a fresh sweep after resting on a band-scissored pyramid). Under
+        // Reduce Motion `fs_compose` samples only `tex0`, so all 6 blur passes are skipped.
+        let need_full_pyramid = enter_t < 1.0;
+        let need_blur =
+            has_children && !still && (self.pyramid_dirty || (need_full_pyramid && !self.pyramid_full));
+        if need_blur {
             if let Some(pyramid) = &gpu.pyramid {
+                // Margin above the resting bottom lens (`band`) covering the 10 pt arch, 1.2 pt
+                // swell, and 3-level 9-tap separable Gaussian kernel radius.
+                let band_px = ((self.band + 64.0) * dpr).ceil() as u32;
+                let band_top = h.saturating_sub(band_px);
                 for level in &pyramid.levels {
+                    let scissor = if need_full_pyramid {
+                        None
+                    } else {
+                        let top = (band_top / level.div).saturating_sub(6);
+                        (top > 0 && top < level.height).then_some((0, top, level.width, level.height - top))
+                    };
                     run_blur_pass(
                         encoder,
                         &shared.blur_pipeline,
                         &level.h_group,
                         &level.tmp_view,
+                        scissor,
                     );
                     run_blur_pass(
                         encoder,
                         &shared.blur_pipeline,
                         &level.v_group,
                         &level.out_view,
+                        scissor,
                     );
                 }
             }
             self.pyramid_dirty = false;
+            self.pyramid_full = need_full_pyramid;
         }
 
         let uniforms = ComposeUniforms {
@@ -456,10 +489,12 @@ impl Surface for SummaryGlass {
             pass.draw(0..3, 0..1);
         }
 
+        // Only request continuous display-link frames during the 780 ms entrance sweep and brief
+        // `live` easing; streaming updates and scrolls redraw on demand via `children_generation`
+        // so the GPU never spins idle frames while Apple Intelligence generates tokens.
         let animating_entrance = has_children && (self.start_ms.is_none() || enter_t < 1.0);
         let easing_live = (self.live_target - self.live_smooth).abs() > 0.002;
-        let streaming_motion = !still && self.live_smooth > 0.01;
-        animating_entrance || easing_live || streaming_motion
+        animating_entrance || easing_live
     }
 }
 
@@ -468,6 +503,7 @@ fn run_blur_pass(
     pipeline: &wgpu::RenderPipeline,
     group: &wgpu::BindGroup,
     target: &wgpu::TextureView,
+    scissor: Option<(u32, u32, u32, u32)>,
 ) {
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("summary-glass-blur"),
@@ -485,6 +521,9 @@ fn run_blur_pass(
         occlusion_query_set: None,
         multiview_mask: None,
     });
+    if let Some((x, y, w, h)) = scissor {
+        pass.set_scissor_rect(x, y, w, h);
+    }
     pass.set_pipeline(pipeline);
     pass.set_bind_group(0, group, &[]);
     pass.draw(0..3, 0..1);
@@ -551,6 +590,7 @@ fn make_blur_group(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_pyramid(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
@@ -559,17 +599,21 @@ fn build_pyramid(
     src0: &wgpu::TextureView,
     w: u32,
     h: u32,
+    base_div: u32,
 ) -> Pyramid {
+    let d0 = base_div.max(2);
+    let d1 = d0 * 2;
+    let d2 = d0 * 4;
     let dims = [
-        ((w / 2).max(1), (h / 2).max(1), 1.15f32),
-        ((w / 4).max(1), (h / 4).max(1), 1.35f32),
-        ((w / 8).max(1), (h / 8).max(1), 1.55f32),
+        ((w / d0).max(1), (h / d0).max(1), d0, 1.15f32),
+        ((w / d1).max(1), (h / d1).max(1), d1, 1.35f32),
+        ((w / d2).max(1), (h / d2).max(1), d2, 1.55f32),
     ];
 
     let mut prev_w = w;
     let mut levels: Vec<BlurLevel> = Vec::with_capacity(3);
 
-    for (idx, (lw, lh, spread)) in dims.into_iter().enumerate() {
+    for (idx, (lw, lh, div, spread)) in dims.into_iter().enumerate() {
         let tmp_view = make_rt(device, "summary-glass-blur-tmp", lw, lh);
         let out_view = make_rt(device, "summary-glass-blur-out", lw, lh);
         let h_uniform = make_blur_uniform(device, queue, [spread / prev_w as f32, 0.0]);
@@ -582,6 +626,9 @@ fn build_pyramid(
         let h_group = make_blur_group(device, layout, &h_uniform, input_view, sampler);
         let v_group = make_blur_group(device, layout, &v_uniform, &tmp_view, sampler);
         levels.push(BlurLevel {
+            width: lw,
+            height: lh,
+            div,
             tmp_view,
             out_view,
             h_group,
@@ -594,6 +641,7 @@ fn build_pyramid(
     Pyramid {
         src_width: w,
         src_height: h,
+        base_div: d0,
         levels: [l0, l1, l2],
     }
 }
@@ -983,6 +1031,27 @@ mod tests {
         assert!(
             bottom_visible >= 10,
             "expected refracted content overflowing through bottom safe area, got {bottom_visible} rows"
+        );
+
+        // Simulate a scroll update at rest (`children_generation` advances while `enter_t == 1.0`):
+        // the band-scissored pyramid must still render sharp reading text and blurred bottom glass.
+        let scroll_frame = Frame {
+            now_ms: 2600.0,
+            children_generation: 2,
+            ..base_frame
+        };
+        let (scroll_px, wants_scroll) = fixture::render(&gpu, &mut surface, &scroll_frame).unwrap();
+        assert!(!wants_scroll, "resting scroll frame settles after one render");
+        assert_eq!(scroll_px.at(64, 98)[3], 255);
+        let mut scroll_bottom = 0usize;
+        for y in (h - 56)..(h - 36) {
+            if scroll_px.at(64, y)[3] > 20 {
+                scroll_bottom += 1;
+            }
+        }
+        assert!(
+            scroll_bottom >= 10,
+            "band-scissored pyramid keeps bottom glass overflow, got {scroll_bottom} rows"
         );
     }
 }

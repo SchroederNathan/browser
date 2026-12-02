@@ -3,13 +3,13 @@
 // grid's controls. @ref LLP 0001
 use Icon from "./icons.contract"
 use zoomSite, zoomFor, saveZoom from "./zoom.contract"
-use hostOf, isAddress, addressOf, shortAddress from "./address.contract"
+use Favicon, initial, hostOf, isAddress, addressOf, shortAddress, faviconOf from "./address.contract"
 use BrowserTab, TabPage, TabCard, newTab, settleBackground, tabRequestReload, tabStartLoad, tabCommitLoad, tabFinishLoad, tabFailLoad, tabKickLoad, tabAdvanceLoad from "./tabs.contract"
 use SheetField, SearchSheet, MenuSheet from "./sheets.contract"
 use BinCard, CloseAllAlert from "./close-all.contract"
 use SummarySheet, SummaryPage, SummaryStart, SummaryDoc, SummaryDone from "./summary.contract"
 use languageModelAvailability, languageModelResponse, LanguageModelAvailability, LanguageModelResponse from "@exact/language-model"
-use Fly, SheetContent, SheetShell, BarSurface, chromeSpring, SheetPull, LoadBar, PictureIn, PictureOut, BarFill, AddressHere, AddressAway, AddressPresent, AddressDismiss, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, gridEnter, gridExit, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare, fade-in from "./design.contract"
+use Fly, SheetContent, SheetShell, BarSurface, chromeSpring, SheetPull, LoadBar, PictureIn, PictureOut, BarFill, AddressHere, AddressAway, AddressPresent, AddressDismiss, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, gridEnter, gridExit, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare, summaryFaviconAnim from "./design.contract"
 
 font "Inter"
   100 900 = "assets/fonts/InterVariable.ttf"
@@ -119,9 +119,9 @@ component ExactBrowser
   state summaryStep = "idle"
   // Tries after the model answered that the page was too long: each sends less of the page.
   state summaryTry = 0
-  // How many parts of the summary show. It follows the count of written parts at an even pace,
-  // so the text comes in steadily while the model writes in bursts. @ref LLP 0003#motion
-  state revealed = 0
+  // True when reopening an already-finished summary so it renders immediately without replaying
+  // its word-by-word reveal. @ref LLP 0003#sheet
+  state summaryReopened = false
   // Increments each time a fresh summary starts, restarting the wgpu glass entrance sweep.
   // @ref LLP 0003#glass
   state summaryRun = 0
@@ -148,6 +148,7 @@ component ExactBrowser
   derive inTabs = screen == "tabs"
   derive active = first(tabs.filter(t => t.id == current))
   derive url = match active { case some(t) => t.url, case none => "" }
+  derive activeIcon = match active { case some(t) => (t.icon != "" ? t.icon : faviconOf(icons, hostOf(t.url))), case none => faviconOf(icons, hostOf(url)) }
   derive activePrivate = match active { case some(t) => t.private, case none => privatePage }
   derive activeLoadPhase = match active { case some(t) => t.loadPhase, case none => "idle" }
   derive activeLoadProgress = match active { case some(t) => t.loadProgress, case none => 0 }
@@ -185,7 +186,6 @@ component ExactBrowser
   derive writing = replyState == "generating" or replyState == "calling-tool"
   resource doc = summaryDoc(job, replyText, not writing) as shape SummaryDoc else empty()
   derive summaryBlocks = answering and doc.job == job ? doc.blocks : []
-  derive summaryTotal = answering and doc.job == job ? doc.total : 0
   // The model ended and wrote nothing: it was stopped at once, or it declined the page.
   derive summaryEmpty = answering and not writing and current(doc) and doc.job == job and doc.total == 0
   derive askFailed = summaryStep == "asked" and not pending(begun) and (failed(begun) or startError != "" or replyState == "failed" or summaryEmpty)
@@ -305,10 +305,6 @@ component ExactBrowser
   task binBack when closing == "back"
     after(400, closedAll)
 
-  // The summary's text comes in a few parts each 36 ms: more of them while many wait, so the
-  // text keeps up with the model and never runs. @ref LLP 0003#motion
-  task reveal when sheet == "summary" and revealed < summaryTotal
-    every(36, revealMore)
   // The model starts once the wgpu glass entrance wave is nearly settled (~1 s after the press),
   // so the model's main-thread setup never hitches the optical refraction sweep. @ref LLP 0003#timing
   task askModel when summaryStep == "ready"
@@ -611,12 +607,14 @@ component ExactBrowser
     sheet = "summary"
     if summaryTab != current or summaryFor != url or summaryPhase == "failed"
       beginSummary()
+    else
+      summaryReopened = summaryPhase == "done"
   action beginSummary
     summaryTab = current
     summaryFor = url
     summaryTitle = match active { case some(t) => t.title, case none => "" }
     summaryTry = 0
-    revealed = 0
+    summaryReopened = false
     summaryRun = summaryRun + 1
     if device.availability != "available" or current == ""
       summaryStep = "blocked"
@@ -635,12 +633,10 @@ component ExactBrowser
       send begun = startSummary(`frame-${summaryTab}`, summaryFor, 0, modelWindow)
   action summarizeShorter
     let attempt = summaryTry + 1
-    revealed = 0
     summaryTry = attempt
+    summaryReopened = false
     // exact-accept type-performance-now-persisted
     send begun = startSummary(`frame-${summaryTab}`, summaryFor, attempt, modelWindow)
-  action revealMore
-    revealed = viewport.prefersReducedMotion ? summaryTotal : min(summaryTotal, revealed + max(1, ceil((summaryTotal - revealed) / 14)))
   // Stop ends the model's writing and keeps what it wrote. Before the model has the page, Stop
   // returns to the page menu and no summary is kept.
   action stopSummary
@@ -830,8 +826,8 @@ component ExactBrowser
               box position="absolute" left=0 top=0 width=contentW height=(shown - viewport.keyboardHeight + (sheet == "summary" and not keyboardUp ? 44 : 0)) pointer-events=(sheet == "summary" ? "auto" : "none")
                 if sheet == "summary"
                   canvas surface=summaryGlass(summaryRun, (summaryPhase == "writing" ? 1 : 0), glassBand, (viewport.prefersReducedMotion ? 1 : 0), 92) width="100%" height="100%" testId="summary-glass"
-                    scroll width="100%" height="100%" box-sizing="border-box" animation="fade-in 140ms 50ms ease-out both" scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-top=86 padding-left="space-4" padding-right="space-4" padding-bottom=(viewport.safeAreaBottom + 160) testId="sheet-scroll"
-                      SummarySheet(phase=summaryPhase, step=summaryStep, trying=summaryTry, asking=pending(begun), hasTokens=(replyText != ""), error=summaryError, reason=summaryReason, title=summaryTitle, url=summaryFor, icons=icons, lead=(match pageText { case some(p) => (pageShown ? p.lead : ""), case none => "" }), leadAlt=(match pageText { case some(p) => p.leadAlt, case none => "" }), leadRatio=(match pageText { case some(p) => p.leadRatio, case none => 1.9 }), pageLinks=(match pageText { case some(p) => (pageShown ? p.links : 0), case none => 0 }), pageImages=(match pageText { case some(p) => (pageShown ? p.images : 0), case none => 0 }), blocks=summaryBlocks, revealed=revealed, width=(contentW - 32), still=viewport.prefersReducedMotion, open=openSummaryLink, retry=beginSummary)
+                    scroll width="100%" height="100%" box-sizing="border-box" scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-top=86 padding-left="space-4" padding-right="space-4" padding-bottom=(viewport.safeAreaBottom + 160) testId="sheet-scroll"
+                      SummarySheet(phase=summaryPhase, step=summaryStep, trying=summaryTry, asking=pending(begun), hasTokens=(replyText != ""), error=summaryError, reason=summaryReason, title=summaryTitle, url=summaryFor, icons=icons, lead=(match pageText { case some(p) => (pageShown ? p.lead : ""), case none => "" }), leadAlt=(match pageText { case some(p) => p.leadAlt, case none => "" }), leadRatio=(match pageText { case some(p) => p.leadRatio, case none => 1.9 }), pageLinks=(match pageText { case some(p) => (pageShown ? p.links : 0), case none => 0 }), pageImages=(match pageText { case some(p) => (pageShown ? p.images : 0), case none => 0 }), blocks=summaryBlocks, reopened=summaryReopened, width=(contentW - 32), still=viewport.prefersReducedMotion, open=openSummaryLink, retry=beginSummary)
               column class=SheetContent flex-shrink=0 padding-left="space-4" padding-right="space-4"
                 SheetField(mode=sheet, busy=summaryBusy, leaveSummary=leaveSummary, stopSummary=stopSummary, redoSummary=beginSummary, composing=composing, draft=draft, canGoBack=(match active { case some(t) => t.canGoBack, case none => false }), canGoForward=(match active { case some(t) => t.canGoForward, case none => false }), edit=edit, submit=submit, fill=fill, goBack=goBack, goForward=goForward, copyLink=copyLink, reloadPage=reloadPage, editAddress=editAddress)
               if sheet == "search"
@@ -855,13 +851,18 @@ component ExactBrowser
               if activeLoadPhase != "idle"
                 LoadBar(phase=activeLoadPhase, progress=activeLoadProgress, still=viewport.prefersReducedMotion, width=midW)
           // The address: centred in the pill and in the page menu's top row, and on its way to the
-          // field's text when editing the current address. When composing a blank new tab, it stays
-          // at the pill's place and fades out cleanly. @ref LLP 0001#address-flight
-          row -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) position="absolute" left=(sheet == "search" and not composing ? sheetInsetLeft + 34 : open and not composing ? sheetInsetLeft + 16 : inTabs ? 0 : 48) top=(open and not composing ? 16 : 0) width=(sheet == "search" and not composing ? contentW - 100 : open and not composing ? contentW - 32 : inTabs ? midW : barW - 116 - 96) height=(open and not composing ? 52 : sideSize) align-items="center" justify-content=(sheet == "search" and not composing ? "flex-start" : "center") gap=6 pointer-events="none"
+          // field's text when editing the current address. In summary mode it carries the site's
+          // favicon beside the URL, staying clear of the leading close and trailing refresh/stop
+          // buttons. When composing a blank new tab, it stays at the pill's place and fades out
+          // cleanly. @ref LLP 0001#address-flight @ref LLP 0003#top-row
+          row -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) position="absolute" left=(sheet == "search" and not composing ? sheetInsetLeft + 34 : sheet == "summary" and not composing ? sheetInsetLeft + 72 : sheet == "menu" and not composing ? sheetInsetLeft + 104 : inTabs ? 0 : 48) top=(open and not composing ? 16 : 0) width=(sheet == "search" and not composing ? contentW - 100 : sheet == "summary" and not composing ? contentW - 144 : sheet == "menu" and not composing ? contentW - 208 : inTabs ? midW : barW - 116 - 96) height=(open and not composing ? 52 : sideSize) align-items="center" justify-content=(sheet == "search" and not composing ? "flex-start" : "center") gap=(sheet == "summary" ? 8 : 6) pointer-events="none"
             if not open and not inTabs and url != ""
               box display="flex"
                 box class=BesideLowercase
                   Icon(symbol=(url.startsWith("https://") ? "symbol:sf/lock.fill" : "symbol:sf/lock.open.fill"), size=13, color="-exact-label", weight=600)
+            if sheet == "summary" and url != ""
+              box display="flex" flex-shrink=0 animation=summaryFaviconAnim(viewport.prefersReducedMotion) testId="summary-favicon"
+                Favicon(src=activeIcon, letter=initial(url), size=18)
             box class=(sheet == "search" and composing ? AddressDismiss : AddressPresent)
               box class=(sheet == "search" and not composing ? AddressAway : AddressHere)
                 text (sheet == "menu" or sheet == "summary" ? shortAddress(url) : hostOf(url)) class=(inTabs ? AddressOut : AddressIn) color=(sheet == "menu" or sheet == "summary" ? "color.text" : "-exact-label") min-width=0 line-clamp=1 testId="address-label"

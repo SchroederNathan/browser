@@ -66,9 +66,6 @@ theme
   // The band of light that crosses a skeleton, and the same light clear.
   skeleton.shine = rgb(255 255 255 / 0.72)  scheme=fixed
   skeleton.shine-clear = rgb(255 255 255 / 0)  scheme=fixed
-  // Alpha mask stops for the sweeping shimmer beam on summary status text.
-  status.beam = rgb(0 0 0 / 1)  scheme=fixed
-  status.beam-clear = rgb(0 0 0 / 0)  scheme=fixed
   // The dark wash over the page behind an open sheet.
   scrim.tint = rgb(0 0 0 / 0.32)  scheme=fixed
   // The close-all alert: the solid opaque white backdrop over the grid; the bin's frosted body, its

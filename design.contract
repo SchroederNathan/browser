@@ -487,12 +487,17 @@ style Bare
 
 // A page's summary. @ref LLP 0003#motion
 //
-// One part of the text (a word) as the model writes it. It is drawn first clear and blurred, 6
-// points below its place, and comes into view when its turn comes: the change is its entrance, so
-// a blur can be part of it. With Reduce Motion a part fades and does not move.
-fn segBlur(shown: bool, still: bool): string = shown or still ? "none" : "blur(4px)"
-fn segShift(shown: bool, still: bool): string = shown or still ? "0px 0px" : "0px 6px"
-fn segMotion(still: bool): string = still ? "opacity 200ms ease-out" : "opacity 320ms cubic-bezier(0.22, 1, 0.36, 1), filter 320ms cubic-bezier(0.22, 1, 0.36, 1), translate 320ms cubic-bezier(0.22, 1, 0.36, 1)"
+// Each arriving summary block (paragraph, heading, bullet, image, link row) glides up 6 points
+// and fades in once on a GPU CALayer keyframe animation (no BoxFilter blur snapshots and no
+// per-word inline opacity repaints). Reopened cached summaries appear immediately without replay.
+keyframes summary-block-in
+  from opacity=0 translate="0px 6px"
+
+fn segBlockEnter(reopened: bool, still: bool): string = reopened ? "none" : still ? "fade-in 180ms ease-out both" : "summary-block-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both"
+
+// The site favicon entering beside the URL inside the summary sheet's top pill. Unmounts without
+// an exit ghost when leaving summary mode (matching the lock icon in LLP 0001#address-flight).
+fn summaryFaviconAnim(still: bool): string = still ? "none" : "fade-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both"
 
 // What is below a part that arrives late (the page's picture) moves down on a spring.
 fn below(still: bool): string = still ? "none" : "-exact-spring(300, 30, 1)"
@@ -504,10 +509,9 @@ keyframes skeleton-shine
   to translate="100% 0px"
 
 // Status loader phrases ("Reading page…", "Analyzing page…", "Summarizing…", "Finding key
-// points…", "Writing summary…"): mounted together so CSS `transition` can drive a continuous
-// optical blur-dissolve slot roll. The outgoing phrase blurs and lifts 12 points up as the
-// incoming phrase glides up from 12 points below (35–45 ms stagger), so the two phrases stay
-// well separated vertically with zero letter collision and no blank blink. @ref LLP 0003#motion
+// points…", "Writing summary…"): mounted together so CSS `transition` drives a smooth vertical
+// slot roll without `BoxFilter` blur snapshots on frame 0. The outgoing phrase lifts 12 points up
+// as the incoming phrase glides up from 12 points below (35–45 ms stagger). @ref LLP 0003#motion
 style StatusSlot
   position="absolute"
   left=0
@@ -516,22 +520,9 @@ style StatusSlot
   height=24
   transform-origin="0% 50%"
 
-fn statusBlur(shown: bool, still: bool): string = shown or still ? "none" : "blur(4px)"
 fn statusShift(shown: bool, past: bool, still: bool): string = shown or still ? "0px 0px" : past ? "0px -12px" : "0px 12px"
 fn statusScale(shown: bool, still: bool): number = shown or still ? 1 : 0.97
-fn statusMotion(shown: bool, still: bool): string = still ? (shown ? "opacity 180ms ease-out 40ms" : "opacity 120ms ease-out") : shown ? "opacity 220ms cubic-bezier(0.22, 1, 0.36, 1) 45ms, filter 260ms cubic-bezier(0.22, 1, 0.36, 1) 45ms, translate 320ms cubic-bezier(0.22, 1, 0.36, 1) 35ms, scale 300ms cubic-bezier(0.22, 1, 0.36, 1) 35ms" : "opacity 170ms ease-out, filter 180ms ease-out, translate 240ms cubic-bezier(0.22, 1, 0.36, 1), scale 200ms ease-out"
-
-// Delayed fade-in on the sweeping silver shimmer overlay so a fresh phrase finishes focusing
-// cleanly before the sheen glides across it.
-style StatusBeamWrap
-  position="absolute"
-  left=0
-  top=0
-  width=240
-  height=24
-  overflow="clip"
-  pointer-events="none"
-  animation="fade-in 240ms 240ms ease-out both"
+fn statusMotion(shown: bool, still: bool): string = still ? (shown ? "opacity 180ms ease-out 40ms" : "opacity 120ms ease-out") : shown ? "opacity 220ms cubic-bezier(0.22, 1, 0.36, 1) 45ms, translate 300ms cubic-bezier(0.22, 1, 0.36, 1) 35ms, scale 280ms cubic-bezier(0.22, 1, 0.36, 1) 35ms" : "opacity 160ms ease-out, translate 220ms cubic-bezier(0.22, 1, 0.36, 1), scale 180ms ease-out"
 
 // Tooling subtitle beneath the active status phrase ("Extracting text…" -> "14 links · …").
 style StatusDetailSlotBox
@@ -542,9 +533,8 @@ style StatusDetailSlotBox
   height=16
   transform-origin="0% 50%"
 
-fn statusDetailBlur(shown: bool, still: bool): string = shown or still ? "none" : "blur(3px)"
 fn statusDetailShift(shown: bool, past: bool, still: bool): string = shown or still ? "0px 0px" : past ? "0px -6px" : "0px 6px"
-fn statusDetailMotion(shown: bool, still: bool): string = still ? (shown ? "opacity 180ms ease-out 60ms" : "opacity 120ms ease-out") : shown ? "opacity 240ms cubic-bezier(0.22, 1, 0.36, 1) 105ms, filter 260ms cubic-bezier(0.22, 1, 0.36, 1) 105ms, translate 300ms cubic-bezier(0.22, 1, 0.36, 1) 95ms" : "opacity 130ms ease-out, filter 150ms ease-out, translate 180ms ease-out"
+fn statusDetailMotion(shown: bool, still: bool): string = still ? (shown ? "opacity 180ms ease-out 60ms" : "opacity 120ms ease-out") : shown ? "opacity 220ms cubic-bezier(0.22, 1, 0.36, 1) 95ms, translate 280ms cubic-bezier(0.22, 1, 0.36, 1) 85ms" : "opacity 130ms ease-out, translate 180ms ease-out"
 
 style Skeleton
   position="absolute"

@@ -183,10 +183,10 @@ export function buildPrompt(page: PageContent, url: string, refs: PageRefs, budg
 
 // The view's shapes (summary.contract). Every field is always there: a shape has no optional one.
 export type Seg = {
-  id: string; n: number; text: string;
+  id: string; text: string;
   bold: boolean; italic: boolean; code: boolean;
-  // A link's address, or "". `join`: the next part belongs to the same link.
-  href: string; gap: boolean; join: boolean;
+  // A link's address, or "".
+  href: string;
 };
 export type Block = {
   id: string; kind: string; n: number; marker: string; segs: Seg[];
@@ -280,22 +280,44 @@ function inline(written: string, refs: PageRefs): { pieces: Piece[]; images: { i
   return { pieces, images, cited };
 }
 
-/** Pieces as the parts the view draws: one part a word, or a run of one style inside a word. */
-function segments(pieces: Piece[], block: string): Omit<Seg, 'n'>[] {
-  const segs: Omit<Seg, 'n'>[] = [];
+/** Pieces as style-coalesced inline runs for a single CoreText paragraph: adjacent runs of the
+ *  same style merge into one run, and whitespace around styled/linked runs lives on plain text
+ *  so underlines and monospace styles stay tight around their words. */
+function segments(pieces: Piece[], block: string): Seg[] {
+  const runs: Omit<Seg, 'id'>[] = [];
+  let pendingSpace = false;
+  const sameStyle = (a: Style, b: Style) =>
+    a.bold === b.bold && a.italic === b.italic && a.code === b.code && a.href === b.href;
+  const isPlain = (s: Style) => !s.bold && !s.italic && !s.code && s.href === '';
+  const push = (text: string, style: Style) => {
+    if (text === '') return;
+    const prev = runs[runs.length - 1];
+    if (prev && sameStyle(prev, style)) prev.text += text;
+    else runs.push({ text, bold: style.bold, italic: style.italic, code: style.code, href: style.href });
+  };
+  const plain: Style = { bold: false, italic: false, code: false, href: '' };
   for (const p of pieces) {
-    for (const w of p.text.split(/(\s+)/)) {
-      if (w === '') continue;
-      if (/^\s+$/.test(w)) { if (segs.length > 0) segs[segs.length - 1]!.gap = true; continue; }
-      segs.push({ id: `${block}s${segs.length}`, text: w, bold: p.bold, italic: p.italic, code: p.code, href: p.href, gap: false, join: false });
+    const text = p.text.replace(/\s+/g, ' ');
+    if (text === '') continue;
+    const leading = text.startsWith(' ');
+    const trailing = text.endsWith(' ');
+    const core = text.trim();
+    if (core === '') {
+      if (runs.length > 0) pendingSpace = true;
+      continue;
     }
+    const needSpace = runs.length > 0 && (pendingSpace || leading);
+    pendingSpace = trailing;
+    if (needSpace) {
+      const prev = runs[runs.length - 1]!;
+      if (p.href !== '' && prev.href === p.href) push(' ', p);
+      else if (isPlain(prev)) push(' ', plain);
+      else if (isPlain(p)) { push(' ' + core, plain); continue; }
+      else push(' ', plain);
+    }
+    push(core, p);
   }
-  for (let i = 0; i < segs.length; i++) {
-    const s = segs[i]!, next = segs[i + 1];
-    s.join = s.href !== '' && next !== undefined && next.href === s.href;
-    if (next === undefined) s.gap = false;
-  }
-  return segs;
+  return runs.map((r, i) => ({ id: `${block}s${i}`, ...r }));
 }
 
 /** While the model writes: the text without its unfinished end, so a word or a link is drawn
@@ -366,11 +388,10 @@ export function parseSummary(text: string, done: boolean, refs: PageRefs): Doc {
       // The last line may still grow past its link, so it waits: a row never changes its kind.
       if (onlyLink && !done && d === drafts[drafts.length - 1] && !source.endsWith('\n')) break;
       if (onlyLink) {
-        blocks.push({ ...blank, id, kind: 'link', n: n++, href, title: segs.map((s) => s.text + (s.gap ? ' ' : '')).join('').trim(), host: hostOf(href) });
+        blocks.push({ ...blank, id, kind: 'link', n: n++, href, title: segs.map((s) => s.text).join('').trim(), host: hostOf(href) });
       } else {
         const kind = d.kind === 'p' && lead ? 'lead' : d.kind;
-        const first = n;
-        blocks.push({ ...blank, id, kind, n: first, marker: d.marker, segs: segs.map((s) => ({ ...s, n: n++ })) });
+        blocks.push({ ...blank, id, kind, n: n++, marker: d.marker, segs });
       }
       lead = false;
     }
