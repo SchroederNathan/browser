@@ -87,8 +87,8 @@ component CloseAllAlert
     // grid and the bar under it are inert while it shows (app.contract).
     // exact-accept lower-dialog-role
     box position="absolute" left=0 top=0 width=width height=height z-index=(phase == "back" ? 0 : 2) role="alertdialog" aria-modal=true aria-label=title testId="close-all"
-      // The grid behind washes out to white. It does not blur: on iOS a filter is drawn as a picture
-      // of its box, and a picture of the grid stopped the frames for about 100 ms.
+      // The grid behind fades to solid white with no transparency. It does not blur: on iOS a filter
+      // is drawn as a picture of its box, and a picture of the grid stopped the frames for about 100 ms.
       box class=(shown ? WashIn : WashOut) background-color="veil.wash" aria-hidden=true testId="close-all-veil"
       // The words and the buttons come in from a little larger, and leave the same way.
       box class=(shown ? ScaleIn : ScaleOut)

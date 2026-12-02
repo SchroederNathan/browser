@@ -400,6 +400,16 @@ test "the close-all alert shows the cards in view in its bin"
   expect text "close-all-title" == "Close Tab"
   expect text "close-all-confirm" == "Close Tab"
 
+test "the close-all alert background fades to opaque white over the bar" on web
+  tap "bar-left"
+  clock +400
+  clock settle
+  tap "bar-left"
+  clock +800
+  clock settle
+  expect state closing == "ready"
+  expect sample "bar-middle-surface" at 24 24 == "#ffffff"
+
 test "Done after closing the last tab opens a new address field"
   tap "bar-left"
   clock +400
