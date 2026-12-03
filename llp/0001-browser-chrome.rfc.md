@@ -149,7 +149,7 @@ Motion follows "4 principles of transition" (requirement 16). The values are in 
 | Principle | Here |
 | --- | --- |
 | Duration follows size and frequency | An icon or label takes 150 to 220 ms. The frequently used tab flight takes 260 ms, with no separate trailing grid animation. |
-| An entrance is longer than its exit | A picture blurs in over 220 ms and out over 150 ms. Sheet content enters over 210 ms (after a 20 ms delay) and leaves over 120 ms. The scrim enters over 240 ms and leaves over 200 ms. Chrome grows over `270ms cubic-bezier(0.32, 0.72, 0, 1)` and returns over `210ms cubic-bezier(0.32, 0.72, 0, 1)`. |
+| An entrance is longer than its exit | A picture scales and fades in over 200 ms and out over 140 ms. Sheet content enters over 210 ms (after a 20 ms delay) and leaves over 120 ms. The scrim enters over 240 ms and leaves over 200 ms. Chrome grows over `270ms cubic-bezier(0.32, 0.72, 0, 1)` and returns over `210ms cubic-bezier(0.32, 0.72, 0, 1)`. |
 | Entrances and exits ease out | Entrances use `cubic-bezier(0.22, 1, 0.36, 1)` or the iOS sheet curve `cubic-bezier(0.32, 0.72, 0, 1)`. Exits use `ease-out` or the shorter sheet curve. |
 | A morph settles without bounce | Both chrome transition curves settle without overshoot and finish cleanly before keyboard focus runs. |
 | Scale follows size, inversely | A picture, the smallest thing, scales from 0.9. Sheet content does not scale. |
@@ -202,10 +202,13 @@ soft drop shadow and a hairline ring (requirement 21): the style `Thumbnail`, wi
 `thumbnail.shadow` and `thumbnail.ring`. The card casts the shadow and a face inside it clips the
 snapshot, because a box that clips also clips its own shadow.
 
-`[observed]` On the iOS host a `box-shadow` is not drawn for a box inside an ancestor that has a
-`filter`, and `blur(0px)` counts. The same card showed its shadow outside `PictureIn` and none
-inside it. So `PictureIn` has `filter="none"` at rest. The transition to and from `blur(6px)` still
-runs.
+`[observed]` On the iOS host, `filter: blur(...)` (`BoxFilter`) runs a synchronous main-thread CPU
+`CALayer.render(in: CGContext)` + Metal Gaussian blur + `CGImage` readback on mount (even at
+`opacity=0`) and misses its cache on every frame of a blur transition while blocking sibling
+`opacity`/`scale` transitions from lowering to Core Animation. `PictureIn`/`PictureOut`,
+`TrailingIn`/`TrailingOut`, and `AddressIn`/`AddressOut` therefore animate `opacity` and `scale`
+without `filter: blur(...)`, keeping every icon and address swap 100% Core Animation lowered with
+zero `BoxFilter` snapshots across the app.
 
 *Agent decision.* The shadow values (black at 32%, 3 points of blur; a ring of black at 22%) are a
 judgment. `[observed]` Both cards can be seen over a white page and over a dark page.
@@ -333,11 +336,12 @@ A sheet's height depends on the keyboard's height: the search sheet at rest is t
 field and the recent entries above the keyboard. The focus comes
 after the sheet grows, so the sheet needs the height before the keyboard is up. `keyboards` keeps
 the height last seen at each screen size, as "WxH height", and `keyboard` reads it. Before the
-first time at a screen size the height is 301 points, matching iOS 26/27's compact `webSearch`
-keyboard with `autocorrect="off"` on iPhone Pro (so the first launch does not jump down 35 points
-when the keyboard reports 301). While the search sheet is at rest (`not sheetTall`), `SheetShell`
-and its scroller reserve `keyboard` from frame 0 rather than waiting for `viewport.keyboardHeight`,
-so keyboard arrival triggers zero layout mutations (`+0 −0 ~0`).
+first time at a screen size the default is 320 points on wide compact screens (`w >= 430`, matching
+iOS 27's `webSearch` keyboard on iPhone Pro Max) and 301 points on narrower screens (so the first
+launch does not jump and trigger a second layout transition while the cold keyboard presents). While
+the search sheet is at rest (`not sheetTall`), `SheetShell` and its scroller reserve `keyboard` from
+frame 0 rather than waiting for `viewport.keyboardHeight`, so keyboard arrival triggers zero layout
+mutations (`+0 −0 ~0`).
 
 `[observed]` On the unfolded iPhone Duo, with 336 points for a keyboard that is lower, the sheet
 grew to one place and then moved down when the keyboard came. `[observed]` On the folded Duo the
@@ -351,10 +355,14 @@ Back, Forward, the address, Copy Link and Reload. In the search sheet it is the 
 the address in the page menu sets `sheet` to "search": the row stays, so its parts change place by
 transition and nothing is cut.
 
-- Back and Forward move 32 points to the leading side as they fade (`LeadingOut`).
-- Copy Link and Reload blur out, and the field's trailing control blurs in, as the bar's pictures
-  do (`TrailingOut`, `TrailingIn`).
-- The row takes the field's ring (`FieldEditing`).
+- Back and Forward fade (`LeadingOut`) while their non-interactive glyph wrappers slide 24 points to
+  the leading side (`LeadingGlyphOut`), so both opacity and translate lower to Core Animation.
+- Copy Link and Reload scale and fade out (`TrailingOut` / `TrailingGlyphOut`), and the field's
+  trailing control scales and fades in (`TrailingIn` / `PictureIn`), all lowered to Core Animation
+  with no `BoxFilter` blurs.
+- The row's focus ring fades in via a `border-box` pill border overlay (`FieldRingIn`/`FieldRingOut`)
+  rather than transitioning an inset `box-shadow`, avoiding `InsetShadowCaster` offscreen masks and
+  60 Hz path rebuilds.
 - The address flies to the field's text (see "Address flight").
 - The menu's tiles and rows leave, and the recent entries rise in below the row.
 
@@ -552,10 +560,14 @@ content under the bar again.
 
 A page's snapshot flies between the screen and its card under the bar, so the bar is over it at
 every moment (requirement 26). The snapshot is one image in the root, after the grid and before the
-bar's surfaces. It is as large as the screen and moves by a transform from its top left corner: a
-card's preview has the screen's aspect ratio, so one scale and one offset put it exactly on the
-card. `flight` says where it is. `Fly` moves scale and translation together on the same
-260 ms ease-out in either direction. Reduce Motion fades the grid instead and does not wait for capture.
+bar's surfaces. It is as large as the screen and moves by a transform anchored at its center
+(`transform-origin="50% 50%"`, so iOS lowers `translate` and `scale` straight to Core Animation): a
+card's preview has the screen's aspect ratio, so one scale and one center offset put it exactly on
+the card. `flight` says where it is. `Fly` moves scale and translation together on the same
+260 ms ease-out in either direction. While `flight == "up"`, the grid stays mounted with a
+CA-lowered opacity fade (`GridExiting`, 180 ms delay + 80 ms fade) and unmounts cleanly once the
+flight lands, avoiding main-thread-sampled exit frames and mid-flight card teardown. Reduce Motion
+fades the grid instead and does not wait for capture.
 
 `flyX`, `flyY` and `flyScale` return to the whole screen when a flight ends, so the next snapshot
 starts over its page. A press on the pill or one of its controls does nothing while the tabs button waits
@@ -698,7 +710,11 @@ shows, so a screen reader reaches only the alert. On the web, Escape does not cl
 Private tabs and regular tabs are two pages of one horizontal `scroll` with mandatory snap
 (requirement 13). The private page is on the left, as its segment is in the control. A swipe pages
 between them. A press on a segment calls `scrollIntoView` with `behavior="smooth"`, so a press and
-a swipe are the same motion. The thumb stretches with scroll progress, holding the departure edge until halfway. It then anchors to the destination and settles on a critically damped spring. Done opens the current or most recent tab on the visible page; if that page is empty it opens the new-tab address field.
+a swipe are the same motion. The thumb (`SegmentThumb`) is driven directly by `#pager`'s
+`scroll-timeline="--pager x"` (`animation-timeline="--pager"`, `pager-thumb` keyframes), stretching
+gently across the midpoint and sliding in the scroll's own frame with zero per-scroll state updates
+or layout-spring restarts; `paged` only updates boolean `privatePage`. Done opens the current or
+most recent tab on the visible page; if that page is empty it opens the new-tab address field.
 
 *Agent decision.* The second request asks for the pager, so private tabs now exist. A private
 tab's frame uses the partition `private`, which has no `persist:` prefix. The plus button makes a
@@ -716,9 +732,16 @@ The grid has 2 columns in a compact layout, 3 in regular portrait and 4 in regul
 
 Regular and private tabs each have their own most-recent-first order. The active tab takes the
 first slot when the overview opens. If it already occupies that slot, no other card moves.
-Closing one tab moves the surviving cards into the gap together on the same non-bouncing
-layout spring, including across row boundaries. There is no stagger. With Reduce Motion
-they take their new places immediately, and the pinched page cross-fades over the real grid.
+Closing one tab removes it from `tabs` immediately and moves the surviving cards into the gap
+together on the same non-bouncing layout spring, including across row boundaries, while holding the
+closed tab's hidden `WKWebView` in `retiredTabs` until no sheet, flight, alert, or grid spring is
+running (staggered teardown via `reapRetired` at 900 ms) so synchronous web view destruction never
+stalls the reflow or Close All exit. There is no stagger on the cards. With Reduce Motion they take
+their new places immediately, and the pinched page cross-fades over the real grid. Only the
+offscreen `TabFlightCard` in `pinch-stage` registers `hatch="pinch-face"`; regular grid cards do
+not. `PageHatch.swift` caches per-web-view inset/mode/find state so unrelated `data-overview`
+updates are no-ops, and coalesces `keepPageUnderBar` sublayer observations via
+`NSClassFromString("WKColorExtensionView")`.
 
 The control above the grid is 4 points below the top inset, and the grid starts 28 points below the
 control. The top inset is the top safe area, and at least 16 points (requirement 20).

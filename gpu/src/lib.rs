@@ -126,6 +126,7 @@ struct BlurLevel {
     width: u32,
     height: u32,
     div: u32,
+    h_uniform: wgpu::Buffer,
     tmp_view: wgpu::TextureView,
     out_view: wgpu::TextureView,
     h_group: wgpu::BindGroup,
@@ -247,11 +248,9 @@ impl Surface for SummaryGlass {
     }
 
     fn children_mode(&self) -> ChildrenMode {
-        if self.prewarm {
-            ChildrenMode::Overlay
-        } else {
-            ChildrenMode::Composite { previous: false }
-        }
+        // Prewarm uses Composite too (with a tiny 2x2 child box) so `Shadow.shared` and
+        // `CARenderer` initialize while the page menu is resting rather than on frame 0 of Summarize.
+        ChildrenMode::Composite { previous: false }
     }
 
     fn children(
@@ -372,12 +371,14 @@ impl Surface for SummaryGlass {
         // of 1/2: identical silky point-space bokeh with 56% less blur fill-rate and VRAM.
         let base_div = if dpr >= 2.5 { 3u32 } else { 2u32 };
 
-        // Rebuild pyramid textures if size, DPR divisor, or children texture view changed.
+        // Rebuild pyramid render targets ONLY when dimensions or DPR divisor change. When only the
+        // captured `children` texture view updates (`self.rebind`), reuse all 6 pyramid textures,
+        // uniform buffers, and downstream blur bind groups, rebinding only level 0's input and
+        // the compose bind groups (eliminating 6 MTLTexture allocations per scroll/stream frame).
         let need_new_pyramid = gpu
             .pyramid
             .as_ref()
-            .is_none_or(|p| p.src_width != w || p.src_height != h || p.base_div != base_div)
-            || self.rebind;
+            .is_none_or(|p| p.src_width != w || p.src_height != h || p.base_div != base_div);
 
         if need_new_pyramid {
             let src_view = self.children.as_ref().unwrap_or(&shared.blank);
@@ -405,6 +406,29 @@ impl Surface for SummaryGlass {
             self.rebind = false;
             self.pyramid_dirty = true;
             self.pyramid_full = false;
+        } else if self.rebind {
+            let src_view = self.children.as_ref().unwrap_or(&shared.blank);
+            if let Some(pyramid) = gpu.pyramid.as_mut() {
+                pyramid.levels[0].h_group = make_blur_group(
+                    device,
+                    &shared.blur_layout,
+                    &pyramid.levels[0].h_uniform,
+                    src_view,
+                    &shared.sampler,
+                );
+                gpu.compose_groups = build_compose_groups(
+                    device,
+                    &shared.compose_layout,
+                    &gpu.compose_uniforms,
+                    src_view,
+                    &pyramid.levels[0].out_view,
+                    &pyramid.levels[1].out_view,
+                    &pyramid.levels[2].out_view,
+                    &shared.sampler,
+                );
+            }
+            self.rebind = false;
+            self.pyramid_dirty = true;
         }
 
         if frame.children_generation != self.pyramid_generation {
@@ -475,7 +499,10 @@ impl Surface for SummaryGlass {
                     resolve_target: None,
                     depth_slice: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        // Fullscreen triangle overwrites every pixel with no blending.
+                        load: wgpu::LoadOp::DontCare(unsafe {
+                            wgpu::LoadOpDontCare::enabled()
+                        }),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -505,6 +532,12 @@ fn run_blur_pass(
     target: &wgpu::TextureView,
     scissor: Option<(u32, u32, u32, u32)>,
 ) {
+    let load = if scissor.is_some() {
+        wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+    } else {
+        // Fullscreen triangle overwrites every pixel in the render target.
+        wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() })
+    };
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("summary-glass-blur"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -512,7 +545,7 @@ fn run_blur_pass(
             resolve_target: None,
             depth_slice: None,
             ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                load,
                 store: wgpu::StoreOp::Store,
             },
         })],
@@ -629,6 +662,7 @@ fn build_pyramid(
             width: lw,
             height: lh,
             div,
+            h_uniform,
             tmp_view,
             out_view,
             h_group,
@@ -889,7 +923,10 @@ mod tests {
         let mut warm = SummaryGlass::default();
         let warm_args = exact_gpu::json::parse_values("[-1, 0, 100, 1, 0]").unwrap();
         warm.bind(&warm_args, None).unwrap();
-        assert_eq!(warm.children_mode(), ChildrenMode::Overlay);
+        assert_eq!(
+            warm.children_mode(),
+            ChildrenMode::Composite { previous: false }
+        );
         let warm_frame = Frame {
             width: 4.0,
             height: 4.0,
@@ -1033,8 +1070,11 @@ mod tests {
             "expected refracted content overflowing through bottom safe area, got {bottom_visible} rows"
         );
 
-        // Simulate a scroll update at rest (`children_generation` advances while `enter_t == 1.0`):
-        // the band-scissored pyramid must still render sharp reading text and blurred bottom glass.
+        // Simulate a scroll update at rest where the host hands a new TextureView at the same
+        // dimensions (`children()` sets `rebind = true`): pyramid render targets must be reused
+        // in place while still rendering sharp reading text and blurred bottom glass.
+        let view2 = tex.create_view(&Default::default());
+        surface.children(Some(&view2), None);
         let scroll_frame = Frame {
             now_ms: 2600.0,
             children_generation: 2,
@@ -1042,6 +1082,10 @@ mod tests {
         };
         let (scroll_px, wants_scroll) = fixture::render(&gpu, &mut surface, &scroll_frame).unwrap();
         assert!(!wants_scroll, "resting scroll frame settles after one render");
+        assert!(
+            !surface.rebind && !surface.pyramid_dirty,
+            "rebind consumed and blur pyramid refreshed in place"
+        );
         assert_eq!(scroll_px.at(64, 98)[3], 255);
         let mut scroll_bottom = 0usize;
         for y in (h - 56)..(h - 36) {

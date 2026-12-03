@@ -49,14 +49,20 @@ export const READ_PAGE = String.raw`(function () {
   var whole = best < 400;
   if (whole) root = doc.body || doc.documentElement;
   // Outside the article: the site's own bars and menus. Hidden: what the page does not show.
+  var outsideCache = typeof WeakMap === 'function' ? new WeakMap() : null;
   var outside = function (e) {
+    var trail = [];
+    var hit = false;
     for (var p = e; p && p !== root; p = p.parentElement) {
-      if (NEVER.test(p.tagName) || CHROME.test(p.tagName)) return true;
-      if (p.hidden || p.getAttribute('aria-hidden') === 'true') return true;
+      if (outsideCache && outsideCache.has(p)) { hit = outsideCache.get(p); break; }
+      trail.push(p);
+      if (NEVER.test(p.tagName) || CHROME.test(p.tagName)) { hit = true; break; }
+      if (p.hidden || p.getAttribute('aria-hidden') === 'true') { hit = true; break; }
       var role = p.getAttribute('role');
-      if (role === 'navigation' || role === 'banner' || role === 'contentinfo' || role === 'complementary') return true;
+      if (role === 'navigation' || role === 'banner' || role === 'contentinfo' || role === 'complementary') { hit = true; break; }
     }
-    return false;
+    if (outsideCache) { for (var k = 0; k < trail.length; k++) outsideCache.set(trail[k], hit); }
+    return hit;
   };
   var shown = function (e) {
     var box = e.getBoundingClientRect();
@@ -68,10 +74,14 @@ export const READ_PAGE = String.raw`(function () {
   var blocks = root.querySelectorAll(BLOCK);
   for (var b = 0; b < blocks.length && total < 60000; b++) {
     var el = blocks[b];
-    if (el.querySelector(BLOCK) || outside(el) || !shown(el)) continue;
-    // Without reference marks: [12], [a], [citation needed].
-    var t = clean(el.textContent.replace(/\[(?:\d{1,3}|[a-z]|citation needed|note \d+)\]/gi, ''));
+    // Skip leaf-only querySelector and expensive layout/style reads on short or nested blocks.
+    var rawText = el.textContent || '';
+    if (rawText.length < 2) continue;
     var tag = el.tagName;
+    if (tag === 'LI' && rawText.length < 25) continue;
+    if ((el.firstElementChild !== null && el.querySelector(BLOCK)) || outside(el) || !shown(el)) continue;
+    // Without reference marks: [12], [a], [citation needed].
+    var t = clean(rawText.replace(/\[(?:\d{1,3}|[a-z]|citation needed|note \d+)\]/gi, ''));
     // A list item of a word or two is a menu's, not the article's.
     if (t.length < 2 || seen[t] || (tag === 'LI' && t.length < 25)) continue;
     seen[t] = true;

@@ -3,7 +3,7 @@
 // @ref LLP 0001#sheets
 use Icon from "./icons.contract"
 use Favicon, hostOf, initial, isAddress, shortAddress, faviconOf from "./address.contract"
-use TypeBase, TypeXs, Group, Bare, FieldText, FieldTextBlank, PictureIn, PictureOut, FieldResting, FieldEditing, LeadingIn, LeadingOut, TrailingIn, TrailingOut from "./design.contract"
+use TypeBase, TypeXs, Group, Bare, FieldText, FieldTextBlank, PictureIn, PictureOut, FieldSurface, FieldRingIn, FieldRingOut, LeadingIn, LeadingOut, LeadingGlyphIn, LeadingGlyphOut, TrailingIn, TrailingOut, TrailingGlyphIn, TrailingGlyphOut from "./design.contract"
 
 // The top row of both sheets. It is one row through both, so a press on the address in the page
 // menu turns the menu into the search sheet without a cut: Back and Forward leave to the leading
@@ -35,12 +35,15 @@ component SheetField
   derive paging = mode == "menu"
   derive reading = mode == "summary"
   view
-    box class=(editing ? FieldEditing : FieldResting) position="relative" height=52 flex-shrink=0 testId="sheet-field"
+    box class=FieldSurface position="relative" height=52 flex-shrink=0 testId="sheet-field"
+      box class=(editing ? FieldRingIn : FieldRingOut) aria-hidden=true
       row class=(paging ? LeadingIn : LeadingOut) position="absolute" left=8 top=6 inert=(not paging)
         button press=goBack disabled=(not canGoBack) class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Back" testId="menu-back"
-          Icon(symbol="symbol:back", size=17, color=(canGoBack ? "color.text" : "color.text-disabled"), weight=600)
+          box class=(paging ? LeadingGlyphIn : LeadingGlyphOut)
+            Icon(symbol="symbol:back", size=17, color=(canGoBack ? "color.text" : "color.text-disabled"), weight=600)
         button press=goForward disabled=(not canGoForward) class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Forward" testId="menu-forward"
-          Icon(symbol="symbol:forward-chevron", size=17, color=(canGoForward ? "color.text" : "color.text-disabled"), weight=600)
+          box class=(paging ? LeadingGlyphIn : LeadingGlyphOut)
+            Icon(symbol="symbol:forward-chevron", size=17, color=(canGoForward ? "color.text" : "color.text-disabled"), weight=600)
       if editing
         row class=(composing ? FieldTextBlank : FieldText) position="absolute" left=18 right=50 top=0 height=52 align-items="center"
           input id="address" value=draft input=edit submit=submit
@@ -53,13 +56,16 @@ component SheetField
         button press=editAddress class=Bare position="absolute" left=(reading ? 56 : 88) right=(reading ? 56 : 88) top=0 height=52 aria-label="Edit Address" testId="menu-address"
       row class=(paging ? TrailingIn : TrailingOut) position="absolute" right=8 top=6 inert=(not paging)
         button press=copyLink class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Copy Link" testId="menu-copy"
-          Icon(symbol="symbol:link", size=17, color="color.text", weight=500)
+          box class=(paging ? TrailingGlyphIn : TrailingGlyphOut)
+            Icon(symbol="symbol:link", size=17, color="color.text", weight=500)
         button press=reloadPage class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Reload" testId="menu-reload"
-          Icon(symbol="symbol:refresh", size=17, color="color.text", weight=500)
+          box class=(paging ? TrailingGlyphIn : TrailingGlyphOut)
+            Icon(symbol="symbol:refresh", size=17, color="color.text", weight=500)
       // The summary's controls take the places of the page menu's, as the field's control does.
       box class=(reading ? TrailingIn : TrailingOut) position="absolute" left=8 top=6 width=40 height=40 inert=(not reading)
         button press=leaveSummary class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Close Summary" testId="summary-close"
-          Icon(symbol="symbol:close", size=14, color="color.text", weight=600)
+          box class=(reading ? TrailingGlyphIn : TrailingGlyphOut)
+            Icon(symbol="symbol:close", size=14, color="color.text", weight=600)
       // Stop while the model writes, and Summarize Again after it. The two pictures trade places.
       box class=(reading ? TrailingIn : TrailingOut) position="absolute" right=8 top=6 width=40 height=40 inert=(not reading)
         button press=stopSummary class=Bare position="absolute" left=0 top=0 width=40 height=40 pointer-events=(busy ? "auto" : "none") aria-hidden=(not busy) aria-label="Stop" testId="summary-stop"

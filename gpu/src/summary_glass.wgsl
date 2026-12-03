@@ -191,10 +191,10 @@ fn fs_compose(in: VertexOut) -> @location(0) vec4f {
     }
 
     // Fast path at rest (`enter_t >= 1.0`) for the crisp reading area above the bottom optical
-    // glass lens (~75–80% of screen pixels): one sharp texture sample, zero blur/lens/Fresnel
-    // work, and zero reads outside the band-scissored blur pyramid.
+    // glass lens (~75–80% of screen pixels): one direct sharp texture sample, zero blur/lens/
+    // Fresnel/bounds-mask work, and zero reads outside the band-scissored blur pyramid.
     if u.enter_t >= 0.999 && pt.y < size.y - u.band - 14.0 {
-        let c = sample_masked(tex0, uv) * top_fade;
+        let c = textureSampleLevel(tex0, smp, uv, 0.0) * top_fade;
         if u.is_srgb > 0.5 {
             return premul_srgb_to_linear(c);
         }
