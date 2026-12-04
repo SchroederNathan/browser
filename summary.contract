@@ -195,7 +195,7 @@ component SummaryLink
         column flex=1 min-width=0 gap=2
           text block.title class=TypeBase color="color.text" text-align="left" line-clamp=1
           text block.host class=TypeXs color="color.text-secondary" text-align="left" line-clamp=1
-        Icon(symbol="symbol:sf/arrow.up.forward", size=13, color="color.text-disabled", weight=600)
+        Icon(symbol="symbol:icon.arrow-up-forward", size=13, color="color.text-disabled", weight=600)
 
 // A message in the summary's place: no model on this device, or a page that cannot be read.
 component SummaryNotice

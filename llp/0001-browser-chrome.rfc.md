@@ -122,9 +122,10 @@ semantic roles, five type sizes, six radii and seven spacing steps. `[observed]`
   token (`color="color.text"`), not a value.
 - `design.contract` holds type, motion and surface styles. A view takes one with `class=`.
 - Icons are native symbols drawn through `icons.contract`, sized as a font size (requirement 12):
-  Exact's built-in symbol roles (`symbol:<role>`, which draw SF Symbols on Apple and tinted outlines
-  elsewhere) wherever a role exists, and direct Apple SF Symbols (`symbol:sf/<name>`) otherwise.
-  No custom SVG icons or `app.forma` icon tokens are shipped.
+  Exact's built-in symbol roles (`symbol:<role>`, which draw SF Symbols on Apple and Material
+  Symbols on Android) wherever a role exists, and `app.forma` `icons` tokens (`symbol:icon.<name>`,
+  pairing each Apple SF Symbol with its matching 24px Material Symbols Outlined template SVG in
+  `assets/icons/`) otherwise so Apple, Android, and Web all render crisp native-style glyphs.
 - `assets/fonts/InterVariable.ttf` is Inter, under the SIL Open Font License.
 
 *Agent decision.* Every colour token is `scheme=fixed`. The design has a light scheme only. A dark

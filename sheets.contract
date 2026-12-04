@@ -83,7 +83,7 @@ component SheetField
             Icon(symbol="symbol:microphone", size=18, color="color.text-secondary", weight=500)
         button press=fill("") class=Bare position="absolute" left=0 top=0 width=44 height=44 pointer-events=(draft == "" ? "none" : "auto") aria-hidden=(draft == "") aria-label="Clear" testId="clear"
           box class=(draft == "" ? PictureOut : PictureIn)
-            Icon(symbol="symbol:sf/xmark.circle.fill", size=18, color="color.text-secondary", weight=500)
+            Icon(symbol="symbol:icon.xmark-circle-fill", size=18, color="color.text-secondary", weight=500)
 
 // The search sheet below its field: what the person entered before.
 component SearchSheet
@@ -108,7 +108,7 @@ component SearchSheet
                     Icon(symbol="symbol:search", size=16, color="color.text-secondary", weight=600)
                 text (isAddress(r) ? shortAddress(r) : r) class=TypeBase color="color.text" flex=1 min-width=0 text-align="left" line-clamp=1
               button press=fill(r) class=Bare width=32 height=44 display="flex" align-items="center" justify-content="flex-end" aria-label=`Edit ${isAddress(r) ? shortAddress(r) : r}` testId=`recent-fill-${r}`
-                Icon(symbol="symbol:sf/arrow.up.forward", size=14, color="color.text-disabled", weight=600)
+                Icon(symbol="symbol:icon.arrow-up-forward", size=14, color="color.text-disabled", weight=600)
 
 component MenuRow
   props
@@ -121,7 +121,7 @@ component MenuRow
   view
     button press=press class=Bare height=54 display="flex" align-items="center" gap=14 padding-left=18 padding-right=18 border-bottom-width=(last ? 0 : 1) border-bottom-style="solid" border-bottom-color="color.border" testId=id
       row width=24 justify-content="center" flex-shrink=0
-        Icon(symbol=symbol, size=(symbol == "symbol:sf/desktopcomputer" ? 17 : 18), color=(danger ? "color.danger" : "color.text"), weight=500)
+        Icon(symbol=symbol, size=(symbol == "symbol:icon.desktopcomputer" ? 17 : 18), color=(danger ? "color.danger" : "color.text"), weight=500)
       text label class=TypeBase color=(danger ? "color.danger" : "color.text") flex=1 text-align="left"
 
 component MenuTile
@@ -158,13 +158,13 @@ component MenuSheet
       column class=Group testId="site-settings"
         MenuRow(symbol="symbol:back", label="Back to Page Menu", last=false, danger=false, press=toggleSettings, id="settings-back")
         text `Site Settings · ${site}` class=TypeBase padding="space-4" color="color.text"
-        MenuRow(symbol="symbol:sf/textformat.size", label=`Reset Zoom to 100% (now ${percent}%)`, last=true, danger=false, press=setZoom(100), id="settings-reset-zoom")
+        MenuRow(symbol="symbol:icon.textformat-size", label=`Reset Zoom to 100% (now ${percent}%)`, last=true, danger=false, press=setZoom(100), id="settings-reset-zoom")
     else
       column gap=18 testId="menu-sheet"
         // TODO(TODO.md#page-menu): Pin Tab does nothing yet.
         row flex-shrink=0 gap="space-3"
           if canFind
-            MenuTile(symbol="symbol:sf/doc.text.magnifyingglass", label="Find on Page", press=findOnPage, id="menu-find")
+            MenuTile(symbol="symbol:icon.doc-text-magnifyingglass", label="Find on Page", press=findOnPage, id="menu-find")
           MenuTile(symbol="symbol:sparkles", label="Summarize", press=summarize, id="menu-summarize")
           MenuTile(symbol="symbol:pin", label="Pin Tab", press=later, id="menu-pin")
           MenuTile(symbol="symbol:share", label="Share", press=sharePage, id="menu-share")
@@ -174,7 +174,7 @@ component MenuSheet
           MenuRow(symbol="symbol:globe", label="Translate", last=false, danger=false, press=later, id="menu-translate")
           row height=54 align-items="center" gap=14 padding-left=18 padding-right=10 border-bottom-width=1 border-bottom-style="solid" border-bottom-color="color.border"
             row width=24 justify-content="center" flex-shrink=0
-              Icon(symbol="symbol:sf/textformat.size", size=17, color="color.text", weight=500)
+              Icon(symbol="symbol:icon.textformat-size", size=17, color="color.text", weight=500)
             text "Page Zoom" class=TypeBase color="color.text" flex=1
             row height=36 align-items="center" border-radius="radius.md" background-color="neutral-50"
               text `${percent}%` width=56 text-align="center" font-size=15 font-weight=500 color="color.text-secondary" testId="menu-zoom"
@@ -185,7 +185,7 @@ component MenuSheet
               button press=setZoom(percent + 25) disabled=(percent >= 200 or site == "") class=Bare width=40 height=36 display="flex" align-items="center" justify-content="center" aria-label="Zoom In" testId="menu-zoom-in"
                 Icon(symbol="symbol:add", size=14, color="color.text", weight=600)
           if canRequestDesktop
-            MenuRow(symbol=(desktopSite ? "symbol:smartphone" : "symbol:sf/desktopcomputer"), label=(desktopSite ? "Request Mobile Site" : "Request Desktop Site"), last=true, danger=false, press=toggleDesktopSite, id="menu-desktop")
+            MenuRow(symbol=(desktopSite ? "symbol:smartphone" : "symbol:icon.desktopcomputer"), label=(desktopSite ? "Request Mobile Site" : "Request Desktop Site"), last=true, danger=false, press=toggleDesktopSite, id="menu-desktop")
         column flex-shrink=0 class=Group
           MenuRow(symbol="symbol:adjust", label="Site Settings", last=false, danger=false, press=toggleSettings, id="menu-settings")
-          MenuRow(symbol="symbol:sf/xmark.circle", label="Close Tab", last=true, danger=true, press=closeTab, id="menu-close-tab")
+          MenuRow(symbol="symbol:icon.xmark-circle", label="Close Tab", last=true, danger=true, press=closeTab, id="menu-close-tab")

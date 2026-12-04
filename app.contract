@@ -828,7 +828,7 @@ component ExactBrowser
             else
               box class=SegmentThumb
             button press=showPrivate class=Bare position="relative" width=72 height=44 margin="-2px 0px" display="flex" align-items="center" justify-content="center" border-radius="radius.full" aria-label="Private Tabs" aria-pressed=privatePage testId="private"
-              Icon(symbol="symbol:sf/eyeglasses", size=20, color=(privatePage ? "color.text" : "color.text-secondary"), weight=500)
+              Icon(symbol="symbol:icon.eyeglasses", size=20, color=(privatePage ? "color.text" : "color.text-secondary"), weight=500)
             button press=showRegular class=Bare position="relative" width=72 height=44 margin="-2px 0px" display="flex" align-items="center" justify-content="center" border-radius="radius.full" aria-label=`${regularTabs.length} ${regularTabs.length == 1 ? "tab" : "tabs"}` aria-pressed=(not privatePage) testId="regular"
               row min-width=22 height=22 padding-left=3 padding-right=3 align-items="center" justify-content="center" border-radius=7 border-width=2 border-style="solid" border-color=(privatePage ? "color.text-secondary" : "color.text")
                 text `${regularTabs.length}` font-size=12 font-weight=700 color=(privatePage ? "color.text-secondary" : "color.text") testId="count"
@@ -910,7 +910,7 @@ component ExactBrowser
             else
               button press=pressMiddle class=Bare position="absolute" left=48 top=0 width=(midW - 96) height=sideSize aria-label=`Address, ${hostOf(url)}` inert=asking -exact-hit-slop="4px" testId="bar-middle"
               button press=openMenu class=Bare position="absolute" left=4 top=4 width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Page Menu" inert=asking -exact-hit-slop="4px" testId="bar-menu"
-                Icon(symbol="symbol:sf/text.menu", size=18, color="-exact-label", weight=400)
+                Icon(symbol="symbol:icon.text-menu", size=18, color="-exact-label", weight=400)
               button press=reloadPage class=Bare position="absolute" left=(midW - 44) top=4 width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Reload" inert=asking -exact-hit-slop="4px" testId="bar-reload"
                 Icon(symbol="symbol:refresh", size=18, color="-exact-label", weight=400)
               if activeLoadPhase != "idle"
@@ -924,7 +924,7 @@ component ExactBrowser
             if not open and not inTabs and url != ""
               box display="flex"
                 box class=BesideLowercase
-                  Icon(symbol=(url.startsWith("https://") ? "symbol:sf/lock.fill" : "symbol:sf/lock.open.fill"), size=13, color="-exact-label", weight=600)
+                  Icon(symbol=(url.startsWith("https://") ? "symbol:icon.lock-fill" : "symbol:icon.lock-open-fill"), size=13, color="-exact-label", weight=600)
             if sheet == "summary" and url != ""
               box display="flex" flex-shrink=0 animation=summaryFaviconAnim(viewport.prefersReducedMotion) testId="summary-favicon"
                 Favicon(src=activeIcon, letter=initial(url), size=18)
@@ -957,7 +957,7 @@ component ExactBrowser
                     case none
                       box
           box class=(inTabs ? PictureIn : PictureOut)
-            Icon(symbol="symbol:sf/xmark.square", size=19, color="color.text", weight=500)
+            Icon(symbol="symbol:icon.xmark-square", size=19, color="color.text", weight=500)
 
       column class=BarSurface -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) color-scheme="light" position="absolute" left=rightX bottom=sideBottom width=sideSize height=sideSize border-radius=(sideSize / 2) overflow="clip" -exact-glass-tint=(inTabs ? "glass.control" : "transparent") testId="bar-right-surface"
         box class=BarFill background-color="color.surface-raised" opacity=(inTabs ? 0.7 : 0)

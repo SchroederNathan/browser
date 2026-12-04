@@ -94,3 +94,16 @@ theme
   bin.shadow-ambient = rgb(24 24 40 / 0.11)  scheme=fixed
   bin.shadow-soft = rgb(24 24 40 / 0.04)  scheme=fixed
   bin.shadow-clear = rgb(24 24 40 / 0)  scheme=fixed
+
+icons
+  icon.text-menu = icon(sf "text.menu", svg "icons/text-menu.svg")
+  icon.lock-fill = icon(sf "lock.fill", svg "icons/lock-fill.svg")
+  icon.lock-open-fill = icon(sf "lock.open.fill", svg "icons/lock-open-fill.svg")
+  icon.xmark-square = icon(sf "xmark.square", svg "icons/xmark-square.svg")
+  icon.xmark-circle-fill = icon(sf "xmark.circle.fill", svg "icons/xmark-circle-fill.svg")
+  icon.xmark-circle = icon(sf "xmark.circle", svg "icons/xmark-circle.svg")
+  icon.arrow-up-forward = icon(sf "arrow.up.forward", svg "icons/arrow-up-forward.svg")
+  icon.doc-text-magnifyingglass = icon(sf "doc.text.magnifyingglass", svg "icons/doc-text-magnifyingglass.svg")
+  icon.textformat-size = icon(sf "textformat.size", svg "icons/textformat-size.svg")
+  icon.desktopcomputer = icon(sf "desktopcomputer", svg "icons/desktopcomputer.svg")
+  icon.eyeglasses = icon(sf "eyeglasses", svg "icons/eyeglasses.svg")
