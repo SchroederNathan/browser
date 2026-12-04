@@ -212,7 +212,7 @@ component SummaryNotice
         text title class=TypeBase font-weight=600 color="color.text" testId="summary-notice-title"
         text message font-size=15 line-height="21px" font-weight=450 color="color.text-secondary" testId="summary-notice-message"
       if action != ""
-        button press=press class=Bare height=44 padding-left="space-4" padding-right="space-4" margin-top="space-1" display="flex" align-items="center" border-radius="radius.full" background-color="color.accent" testId="summary-retry"
+        button press=press class=Bare height=44 padding-left="space-4" padding-right="space-4" margin-top="space-1" display="flex" align-items="center" border-radius="radius.full" background-color="color.accent" -exact-hit-slop="2px 0px" testId="summary-retry"
           text action font-size=15 font-weight=600 color="color.on-accent"
 
 fn noticeTitle(error: string, reason: string): string = error == "unavailable" ? (reason == "not-enabled" ? "Apple Intelligence is off" : reason == "model-not-ready" ? "The model is not ready yet" : "Summaries are not available") : error == "empty" ? "Not enough to summarize" : error == "unreadable" ? "This page cannot be read" : "The summary stopped"

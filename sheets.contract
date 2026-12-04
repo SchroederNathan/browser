@@ -38,10 +38,10 @@ component SheetField
     box class=FieldSurface position="relative" height=52 flex-shrink=0 testId="sheet-field"
       box class=(editing ? FieldRingIn : FieldRingOut) aria-hidden=true
       row class=(paging ? LeadingIn : LeadingOut) position="absolute" left=8 top=6 inert=(not paging)
-        button press=goBack disabled=(not canGoBack) class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Back" testId="menu-back"
+        button press=goBack disabled=(not canGoBack) class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Back" -exact-hit-slop="4px 0px" testId="menu-back"
           box class=(paging ? LeadingGlyphIn : LeadingGlyphOut)
             Icon(symbol="symbol:back", size=17, color=(canGoBack ? "color.text" : "color.text-disabled"), weight=600)
-        button press=goForward disabled=(not canGoForward) class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Forward" testId="menu-forward"
+        button press=goForward disabled=(not canGoForward) class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Forward" -exact-hit-slop="4px 0px" testId="menu-forward"
           box class=(paging ? LeadingGlyphIn : LeadingGlyphOut)
             Icon(symbol="symbol:forward-chevron", size=17, color=(canGoForward ? "color.text" : "color.text-disabled"), weight=600)
       if editing
@@ -55,33 +55,33 @@ component SheetField
         // The address is the bar's own text, flown here (app.contract). A press on it edits it.
         button press=editAddress class=Bare position="absolute" left=(reading ? 56 : 88) right=(reading ? 56 : 88) top=0 height=52 aria-label="Edit Address" testId="menu-address"
       row class=(paging ? TrailingIn : TrailingOut) position="absolute" right=8 top=6 inert=(not paging)
-        button press=copyLink class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Copy Link" testId="menu-copy"
+        button press=copyLink class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Copy Link" -exact-hit-slop="4px 0px" testId="menu-copy"
           box class=(paging ? TrailingGlyphIn : TrailingGlyphOut)
             Icon(symbol="symbol:link", size=17, color="color.text", weight=500)
-        button press=reloadPage class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Reload" testId="menu-reload"
+        button press=reloadPage class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Reload" -exact-hit-slop="4px 0px" testId="menu-reload"
           box class=(paging ? TrailingGlyphIn : TrailingGlyphOut)
             Icon(symbol="symbol:refresh", size=17, color="color.text", weight=500)
       // The summary's controls take the places of the page menu's, as the field's control does.
       box class=(reading ? TrailingIn : TrailingOut) position="absolute" left=8 top=6 width=40 height=40 inert=(not reading)
-        button press=leaveSummary class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Close Summary" testId="summary-close"
+        button press=leaveSummary class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Close Summary" -exact-hit-slop="4px" testId="summary-close"
           box class=(reading ? TrailingGlyphIn : TrailingGlyphOut)
             Icon(symbol="symbol:close", size=14, color="color.text", weight=600)
       // Stop while the model writes, and Summarize Again after it. The two pictures trade places.
       box class=(reading ? TrailingIn : TrailingOut) position="absolute" right=8 top=6 width=40 height=40 inert=(not reading)
-        button press=stopSummary class=Bare position="absolute" left=0 top=0 width=40 height=40 pointer-events=(busy ? "auto" : "none") aria-hidden=(not busy) aria-label="Stop" testId="summary-stop"
+        button press=stopSummary class=Bare position="absolute" left=0 top=0 width=40 height=40 pointer-events=(busy ? "auto" : "none") aria-hidden=(not busy) aria-label="Stop" -exact-hit-slop="4px" testId="summary-stop"
           box class=(busy ? PictureIn : PictureOut)
             Icon(symbol="symbol:stop-fill", size=14, color="color.text", weight=500)
-        button press=redoSummary class=Bare position="absolute" left=0 top=0 width=40 height=40 pointer-events=(busy ? "none" : "auto") aria-hidden=busy aria-label="Summarize Again" testId="summary-redo"
+        button press=redoSummary class=Bare position="absolute" left=0 top=0 width=40 height=40 pointer-events=(busy ? "none" : "auto") aria-hidden=busy aria-label="Summarize Again" -exact-hit-slop="4px" testId="summary-redo"
           box class=(busy ? PictureOut : PictureIn)
             Icon(symbol="symbol:refresh", size=17, color="color.text", weight=500)
       // The microphone while the field is empty, the clear button while it holds text. Both stay
       // mounted and trade places; only the one that shows takes a press. @ref LLP 0001#sheets
       box class=(editing ? TrailingIn : TrailingOut) position="absolute" right=6 top=4 width=44 height=44 inert=(not editing)
         // TODO(TODO.md#voice-search): start dictation.
-        button class=Bare position="absolute" left=0 top=0 width=44 height=44 pointer-events=(draft == "" ? "auto" : "none") aria-hidden=(draft != "") aria-label="Voice Search" testId="voice"
+        button class=Bare position="absolute" left=0 top=0 width=44 height=44 pointer-events=(draft == "" ? "auto" : "none") aria-hidden=(draft != "") aria-label="Voice Search" -exact-hit-slop="2px" testId="voice"
           box class=(draft == "" ? PictureIn : PictureOut)
             Icon(symbol="symbol:microphone", size=18, color="color.text-secondary", weight=500)
-        button press=fill("") class=Bare position="absolute" left=0 top=0 width=44 height=44 pointer-events=(draft == "" ? "none" : "auto") aria-hidden=(draft == "") aria-label="Clear" testId="clear"
+        button press=fill("") class=Bare position="absolute" left=0 top=0 width=44 height=44 pointer-events=(draft == "" ? "none" : "auto") aria-hidden=(draft == "") aria-label="Clear" -exact-hit-slop="2px" testId="clear"
           box class=(draft == "" ? PictureOut : PictureIn)
             Icon(symbol="symbol:icon.xmark-circle-fill", size=18, color="color.text-secondary", weight=500)
 
@@ -99,7 +99,7 @@ component SearchSheet
         column flex-shrink=0 padding-left=6 padding-right=6
           for r in recents.slice(0, 4) key=r
             row height=44 align-items="center" gap=14
-              button press=pick(r) class=Bare flex=1 min-width=0 height=44 display="flex" align-items="center" gap=14 testId=`recent-${r}`
+              button press=pick(r) class=Bare flex=1 min-width=0 height=44 display="flex" align-items="center" gap=14 -exact-hit-slop="2px 0px" testId=`recent-${r}`
                 // A page shows its site's icon; a search shows the search symbol.
                 row width=22 justify-content="center" flex-shrink=0
                   if isAddress(r)
@@ -107,7 +107,7 @@ component SearchSheet
                   else
                     Icon(symbol="symbol:search", size=16, color="color.text-secondary", weight=600)
                 text (isAddress(r) ? shortAddress(r) : r) class=TypeBase color="color.text" flex=1 min-width=0 text-align="left" line-clamp=1
-              button press=fill(r) class=Bare width=32 height=44 display="flex" align-items="center" justify-content="flex-end" aria-label=`Edit ${isAddress(r) ? shortAddress(r) : r}` testId=`recent-fill-${r}`
+              button press=fill(r) class=Bare width=44 height=44 display="flex" align-items="center" justify-content="flex-end" aria-label=`Edit ${isAddress(r) ? shortAddress(r) : r}` -exact-hit-slop="2px" testId=`recent-fill-${r}`
                 Icon(symbol="symbol:icon.arrow-up-forward", size=14, color="color.text-disabled", weight=600)
 
 component MenuRow
@@ -172,17 +172,17 @@ component MenuSheet
         column flex-shrink=0 class=Group
           MenuRow(symbol="symbol:article", label="Reader Mode", last=false, danger=false, press=later, id="menu-reader")
           MenuRow(symbol="symbol:globe", label="Translate", last=false, danger=false, press=later, id="menu-translate")
-          row height=54 align-items="center" gap=14 padding-left=18 padding-right=10 border-bottom-width=1 border-bottom-style="solid" border-bottom-color="color.border"
+          row height=54 align-items="center" gap=14 padding-left=18 padding-right=10 border-bottom-width=(canRequestDesktop ? 1 : 0) border-bottom-style="solid" border-bottom-color="color.border"
             row width=24 justify-content="center" flex-shrink=0
               Icon(symbol="symbol:icon.textformat-size", size=17, color="color.text", weight=500)
             text "Page Zoom" class=TypeBase color="color.text" flex=1
             row height=36 align-items="center" border-radius="radius.md" background-color="neutral-50"
               text `${percent}%` width=56 text-align="center" font-size=15 font-weight=500 color="color.text-secondary" testId="menu-zoom"
               box width=1 height=18 background-color="color.border"
-              button press=setZoom(percent - 25) disabled=(percent <= 50 or site == "") class=Bare width=40 height=36 display="flex" align-items="center" justify-content="center" aria-label="Zoom Out" testId="menu-zoom-out"
+              button press=setZoom(percent - 25) disabled=(percent <= 50 or site == "") class=Bare width=40 height=36 display="flex" align-items="center" justify-content="center" aria-label="Zoom Out" -exact-hit-slop="6px 2px" testId="menu-zoom-out"
                 Icon(symbol="symbol:minus", size=14, color="color.text", weight=600)
               box width=1 height=18 background-color="color.border"
-              button press=setZoom(percent + 25) disabled=(percent >= 200 or site == "") class=Bare width=40 height=36 display="flex" align-items="center" justify-content="center" aria-label="Zoom In" testId="menu-zoom-in"
+              button press=setZoom(percent + 25) disabled=(percent >= 200 or site == "") class=Bare width=40 height=36 display="flex" align-items="center" justify-content="center" aria-label="Zoom In" -exact-hit-slop="6px 2px" testId="menu-zoom-in"
                 Icon(symbol="symbol:add", size=14, color="color.text", weight=600)
           if canRequestDesktop
             MenuRow(symbol=(desktopSite ? "symbol:smartphone" : "symbol:icon.desktopcomputer"), label=(desktopSite ? "Request Mobile Site" : "Request Desktop Site"), last=true, danger=false, press=toggleDesktopSite, id="menu-desktop")
