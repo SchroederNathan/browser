@@ -150,9 +150,8 @@ component MenuSheet
     percent: number
     site: string
     setZoom: action
-  state settings = false
-  action toggleSettings
-    settings = not settings
+    settings: bool
+    toggleSettings: action
   view
     if settings
       column class=Group testId="site-settings"

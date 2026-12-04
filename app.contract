@@ -8,6 +8,7 @@ use BrowserTab, TabPage, TabCard, TabFlightCard, newTab, settleBackground, tabRe
 use SheetField, SearchSheet, MenuSheet from "./sheets.contract"
 use BinCard, CloseAllAlert from "./close-all.contract"
 use SummarySheet, SummaryPage, SummaryStart, SummaryDoc, SummaryDone from "./summary.contract"
+use clearSiteData, ClearedSiteData from "@exact/browser"
 use languageModelAvailability, languageModelResponse, LanguageModelAvailability, LanguageModelResponse from "@exact/language-model"
 use Fly, SheetContent, SheetShell, BarSurface, chromeSpring, SheetPull, LoadBar, PictureIn, PictureOut, BarFill, AddressHere, AddressAway, AddressPresent, AddressDismiss, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, GridShown, GridExiting, gridEnter, gridExit, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare, summaryFaviconAnim from "./design.contract"
 
@@ -22,6 +23,7 @@ routes nav
 
 shape Page
   platform: string
+  iframePartition: bool
 
 shape Segment
   x: number
@@ -56,6 +58,8 @@ component ExactBrowser
   state handledIncoming = ""
   state siteZooms: string[] = [] persist
   state privateZooms: string[] = []
+  state privateUsed = false
+  state menuSettings = false
   state findTab = ""
   state findRequest = 0
   state nextId = 2
@@ -136,6 +140,7 @@ component ExactBrowser
 
   // The screen, and the pane the controls sit in: the trailing half of a book fold, else all of it.
   derive android = page.platform == "android"
+  derive partitioned = page.iframePartition
   derive w = viewport.width
   derive h = viewport.height
   derive book = viewport.horizontalViewportSegments == 2
@@ -160,6 +165,8 @@ component ExactBrowser
   derive url = match active { case some(t) => t.url, case none => "" }
   derive activeIcon = match active { case some(t) => (t.icon != "" ? t.icon : faviconOf(icons, hostOf(t.url))), case none => faviconOf(icons, hostOf(url)) }
   derive activePrivate = match active { case some(t) => t.private, case none => privatePage }
+  derive activeCanGoBack = match active { case some(t) => t.canGoBack, case none => false }
+  derive canHandleBack = asking or open or (inTabs and current != "") or (not inTabs and activeCanGoBack)
   derive activeLoadPhase = match active { case some(t) => t.loadPhase, case none => "idle" }
   derive activeLoadProgress = match active { case some(t) => t.loadProgress, case none => 0 }
   derive activeLoadNav = match active { case some(t) => t.loadNav, case none => 0 }
@@ -182,6 +189,7 @@ component ExactBrowser
   mutation pageText as shape SummaryPage then pageRead
   mutation begun as shape SummaryStart
   mutation stopped as shape SummaryDone
+  mutation clearedPrivate as shape ClearedSiteData
   derive pageError = match pageText { case some(p) => p.error, case none => "" }
   derive pageDetail = match pageText { case some(p) => p.detail, case none => "" }
   derive job = match begun { case some(s) => s.job, case none => "" }
@@ -345,11 +353,15 @@ component ExactBrowser
       if current == ""
         let id = `${nextId}`
         tabs = tabs.concat([newTab(id, incomingURL, activePrivate, performanceNow())])
+        if activePrivate
+          privateUsed = true
         nextId = nextId + 1
         current = id
         screen = "browse"
-      else
+      else if partitioned
         navigate(`frame-${current}`, incomingURL)
+      else
+        tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=incomingURL, url=incomingURL, title="") : t)
       nav = replace(nav, path("home"))
 
   action follow(url: string)
@@ -399,6 +411,8 @@ component ExactBrowser
   action asked(e: FrameNewWindow)
     let id = `${nextId}`
     tabs = tabs.map(t => settleBackground(t)).concat([newTab(id, e.url, activePrivate, performanceNow())])
+    if activePrivate
+      privateUsed = true
     nextId = nextId + 1
     current = id
 
@@ -541,11 +555,28 @@ component ExactBrowser
     if not leaving and not open and not inTabs
       sheetTall = false
       listTop = true
+      menuSettings = false
       sheet = "menu"
+  action toggleMenuSettings
+    menuSettings = not menuSettings
   action closeSheet
     blur()
     sheet = "none"
+    menuSettings = false
     composing = false
+  action handleAndroidBack
+    if asking
+      keepAll()
+    else if sheet == "summary"
+      leaveSummary()
+    else if sheet == "menu" and menuSettings
+      menuSettings = false
+    else if open
+      closeSheet()
+    else if inTabs and current != ""
+      pressRight()
+    else if activeCanGoBack
+      goBack()
 
   // The search sheet.
   action edit(text: string)
@@ -563,11 +594,16 @@ component ExactBrowser
       if composing or current == ""
         let id = `${nextId}`
         tabs = tabs.map(t => settleBackground(t)).concat([newTab(id, addressOf(text), private, performanceNow())])
+        if private
+          privateUsed = true
         nextId = nextId + 1
         current = id
         screen = "browse"
-      else
+      else if partitioned
         navigate(`frame-${current}`, addressOf(text))
+      else
+        let dest = addressOf(text)
+        tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=dest, url=dest, title="") : t)
       blur()
       sheet = "none"
       composing = false
@@ -578,11 +614,16 @@ component ExactBrowser
     if composing or current == ""
       let id = `${nextId}`
       tabs = tabs.map(t => settleBackground(t)).concat([newTab(id, addressOf(entry), private, performanceNow())])
+      if private
+        privateUsed = true
       nextId = nextId + 1
       current = id
       screen = "browse"
-    else
+    else if partitioned
       navigate(`frame-${current}`, addressOf(entry))
+    else
+      let dest = addressOf(entry)
+      tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=dest, url=dest, title="") : t)
     blur()
     sheet = "none"
     composing = false
@@ -706,7 +747,10 @@ component ExactBrowser
     sheet = "menu"
   // A link in the summary opens in the tab the summary is of.
   action openSummaryLink(href: string)
-    navigate(`frame-${current}`, href)
+    if partitioned
+      navigate(`frame-${current}`, href)
+    else
+      tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=href, url=href, title="") : t)
     blur()
     sheet = "none"
     composing = false
@@ -725,6 +769,11 @@ component ExactBrowser
     after(1, forgetPrivateZoom)
   action forgetPrivateZoom
     privateZooms = []
+  task clearPrivateData when android and partitioned and privateUsed and privateTabs.length == 0
+    after(1, clearPrivatePartition)
+  action clearPrivatePartition
+    privateUsed = false
+    send clearedPrivate = clearSiteData(partition="persist:private", types=["*"])
 
   // The tab grid.
   action paged(x: number, y: number)
@@ -794,22 +843,39 @@ component ExactBrowser
     binCards = []
 
   view
-    main navigationKey=`${top(nav).id}` navigate=follow testId="root" resize=screenResized viewport-fit="cover" width="100%" height="100%" position="relative" overflow="hidden" font-family="Inter" color="color.text" background-color=(inTabs ? "color.surface" : "color.background") interactive-widget="overlays-content" status-bar-style=(inTabs ? "dark-content" : "auto") navigation-bar-style=(inTabs or open or asking ? "dark-content" : "auto")
+    main navigationKey=`${top(nav).id}` navigationBack="android-back" navigate=follow testId="root" resize=screenResized viewport-fit="cover" width="100%" height="100%" position="relative" overflow="hidden" font-family="Inter" color="color.text" background-color=(inTabs ? "color.surface" : "color.background") interactive-widget="overlays-content" status-bar-style=(inTabs ? "dark-content" : "auto") navigation-bar-style=(inTabs or open or asking ? "dark-content" : "auto")
+      box navigationKey=`${top(nav).id}` navigationBar="none" position="absolute" left=0 top=0 width=0 height=0 pointer-events="none" aria-hidden=true
+        if android and canHandleBack
+          button id="android-back" press=handleAndroidBack class=Bare position="absolute" left=0 top=0 width=1 height=1 opacity=0 pointer-events="none" aria-hidden=true testId="android-back"
       // The data words tell the page's web view where the status bar ends and where the bar's
       // top is, with 8 points of room: the page lays its fixed content out between those lines
       // and still scrolls under both. @ref LLP 0001#page-insets
-      // Every tab's page stays mounted. The front one stays shown, under the grid too: showing a
-      // hidden frame again stalls. @ref LLP 0001#pages
-      for t in mountedTabs key=t.id
-        iframe t.src id=`frame-${t.id}` hatch="page" data-top=`${viewport.safeAreaTop}` data-home=`${viewport.safeAreaBottom}` data-bar=`${barBottom + 56}` partition=(t.private ? "private" : "persist:browser") testId=`frame-${t.id}` title=t.title
-          data-overview=(t.id == current and (not inTabs or pinching) and not open and not leaving and flight == "none" ? "ready" : "off")
-          data-find=`${t.id == findTab ? findRequest : 0}`
-          // Scale the rendered page without changing its layout, so Page Zoom keeps the page's
-          // wrapping and only changes the size of its pixels. @ref LLP 0001#page-zoom
-          position="absolute" left=0 top=0 width="100%" height="100%" scale=(zoomFor(t.private ? privateZooms : siteZooms, zoomSite(t.url)) / 100) transform-origin="0% 0%" border="none" display=(t.id == current ? "flex" : "none")
-          apple.allowsBackForwardNavigationGestures=true
-          data-desktop=(t.desktopSite ? "true" : "false")
-          navigate=started(t.id) currententrychange=moved(t.id) navigatesuccess=arrived(t.id) navigateerror=loadFailed(t.id) capture=captured(t.id) newwindow=asked
+      // Every tab's page stays mounted. On iOS/Web background frames use `display="none"`; on
+      // Android `display="none"` destroys WebViews, so background frames stay mounted at z-index 0
+      // behind an opaque background shield with pointer-events disabled and `inert=true`.
+      // @ref LLP 0001#pages
+      box position="absolute" left=0 top=0 width="100%" height="100%" z-index=0
+        if android
+          box position="absolute" left=0 top=0 width="100%" height="100%" background-color="color.background" z-index=1 pointer-events="none" aria-hidden=true
+        for t in mountedTabs key=t.id
+          if partitioned
+            iframe t.src id=`frame-${t.id}` hatch="page" data-top=`${viewport.safeAreaTop}` data-home=`${viewport.safeAreaBottom}` data-bar=`${barBottom + 56}` partition=(t.private ? (android ? "persist:private" : "private") : "persist:browser") testId=`frame-${t.id}` title=t.title
+              data-overview=(t.id == current and (not inTabs or pinching) and not open and not leaving and flight == "none" ? "ready" : "off")
+              data-find=`${t.id == findTab ? findRequest : 0}`
+              // Scale the rendered page without changing its layout, so Page Zoom keeps the page's
+              // wrapping and only changes the size of its pixels. @ref LLP 0001#page-zoom
+              position="absolute" left=0 top=0 width="100%" height="100%" scale=(zoomFor(t.private ? privateZooms : siteZooms, zoomSite(t.url)) / 100) transform-origin="0% 0%" border="none" display=(android or t.id == current ? "flex" : "none") z-index=(t.id == current ? 2 : 0) pointer-events=(t.id == current ? "auto" : "none") inert=(t.id != current) aria-hidden=(t.id != current)
+              apple.allowsBackForwardNavigationGestures=true
+              data-desktop=(t.desktopSite ? "true" : "false")
+              navigate=started(t.id) currententrychange=moved(t.id) navigatesuccess=arrived(t.id) navigateerror=loadFailed(t.id) capture=captured(t.id) newwindow=asked
+          else
+            iframe t.src id=`frame-${t.id}` hatch="page" data-top=`${viewport.safeAreaTop}` data-home=`${viewport.safeAreaBottom}` data-bar=`${barBottom + 56}` testId=`frame-${t.id}` title=t.title
+              data-overview=(t.id == current and (not inTabs or pinching) and not open and not leaving and flight == "none" ? "ready" : "off")
+              data-find=`${t.id == findTab ? findRequest : 0}`
+              position="absolute" left=0 top=0 width="100%" height="100%" scale=(zoomFor(t.private ? privateZooms : siteZooms, zoomSite(t.url)) / 100) transform-origin="0% 0%" border="none" display=(android or t.id == current ? "flex" : "none") z-index=(t.id == current ? 2 : 0) pointer-events=(t.id == current ? "auto" : "none") inert=(t.id != current) aria-hidden=(t.id != current)
+              apple.allowsBackForwardNavigationGestures=true
+              data-desktop=(t.desktopSite ? "true" : "false")
+              navigate=started(t.id) currententrychange=moved(t.id) navigatesuccess=arrived(t.id) navigateerror=loadFailed(t.id) capture=captured(t.id) newwindow=asked
 
       if not inTabs and current == ""
         box position="absolute" left=0 top=0 width=w height=h background-color="color.surface"
@@ -898,7 +964,7 @@ component ExactBrowser
                   SearchSheet(recents=recents, icons=icons, pick=pick, fill=fill)
               else if sheet == "menu"
                 scroll class=SheetContent flex=1 min-height=0 scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-left="space-4" padding-right="space-4" padding-bottom=(viewport.safeAreaBottom + 16) testId="sheet-scroll"
-                  MenuSheet(closeTab=closeCurrent, sharePage=sharePage, canFind=(page.platform == "ios" and current != ""), findOnPage=findOnPage, canRequestDesktop=(page.platform == "ios"), desktopSite=(match active { case some(t) => t.desktopSite, case none => false }), toggleDesktopSite=toggleDesktopSite, later=later, summarize=summarize, percent=percent, site=site, setZoom=setZoom)
+                  MenuSheet(closeTab=closeCurrent, sharePage=sharePage, canFind=(page.platform == "ios" and current != ""), findOnPage=findOnPage, canRequestDesktop=(page.platform == "ios"), desktopSite=(match active { case some(t) => t.desktopSite, case none => false }), toggleDesktopSite=toggleDesktopSite, later=later, summarize=summarize, percent=percent, site=site, setZoom=setZoom, settings=menuSettings, toggleSettings=toggleMenuSettings)
                 // Quietly prewarm the wgpu device, summaryGlass pipelines, and Shadow/CARenderer
                 // AFTER the page menu finishes opening (`menuWarmed` at 420 ms), so neither
                 // opening the menu nor tapping Summarize stalls on cold GPU/CARenderer setup.
