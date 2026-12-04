@@ -8,12 +8,14 @@
         "ipad"
       ],
       "webBrowser": false
-    }
+    },
+    "android": {}
   },
   "deploy": {
     "store": {
       "web": "0",
-      "ios": "0"
+      "ios": "0",
+      "android": "0"
     }
   },
   "$schema": ".exact/checkout/scripts/app.schema.json",
