@@ -830,7 +830,7 @@ component ExactBrowser
             button press=showPrivate class=Bare position="relative" width=72 height=44 margin="-2px 0px" display="flex" align-items="center" justify-content="center" border-radius="radius.full" aria-label="Private Tabs" aria-pressed=privatePage testId="private"
               Icon(symbol="symbol:sf/eyeglasses", size=20, color=(privatePage ? "color.text" : "color.text-secondary"), weight=500)
             button press=showRegular class=Bare position="relative" width=72 height=44 margin="-2px 0px" display="flex" align-items="center" justify-content="center" border-radius="radius.full" aria-label=`${regularTabs.length} ${regularTabs.length == 1 ? "tab" : "tabs"}` aria-pressed=(not privatePage) testId="regular"
-              row min-width=22 height=22 padding-left=3 padding-right=3 align-items="center" justify-content="center" border-radius=7 border-width=2 border-style="solid" border-color=(privatePage ? "color.text-secondary" : "color.text")
+              row min-width=22 height=22 padding-left=3 padding-right=3 align-items="center" justify-content="center" border-radius=7 corner-shape="-exact-continuous" border-width=2 border-style="solid" border-color=(privatePage ? "color.text-secondary" : "color.text")
                 text `${regularTabs.length}` font-size=12 font-weight=700 color=(privatePage ? "color.text-secondary" : "color.text") testId="count"
 
       box hatch="pinch-stage" press=togglePinch position="absolute" left=0 top=0 width=w height=h pointer-events="none" aria-hidden=true
@@ -870,7 +870,7 @@ component ExactBrowser
       // one spring carries it between them. @ref LLP 0001#one-spring
       // A finger that pulls the sheet moves this layer. The middle surface morphs inside it.
       SheetPull(pull=pull, still=viewport.prefersReducedMotion, open=open, width=w, height=h)
-        column class=BarSurface -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) pan=pullSheet panrelease=dropSheet touch-action="none" pointer-events="auto" color-scheme="light" position="absolute" left=midX bottom=midBottom width=midW height=midH border-radius=midRadius overflow="clip" -exact-glass-tint=(open ? "glass.sheet" : inTabs ? "glass.accent" : "transparent") box-shadow=(open ? "0 -12px 40px rgba(40, 10, 30, 0.18)" : inTabs ? "0 6px 16px rgba(0, 0, 0, 0.16)" : "0 8px 24px rgba(40, 10, 20, 0.18)") testId="bar-middle-surface"
+        column class=BarSurface -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) pan=pullSheet panrelease=dropSheet touch-action="none" pointer-events="auto" color-scheme="light" position="absolute" left=midX bottom=midBottom width=midW height=midH border-radius=midRadius corner-shape=(open ? "-exact-continuous" : "round") overflow="clip" -exact-glass-tint=(open ? "glass.sheet" : inTabs ? "glass.accent" : "transparent") box-shadow=(open ? "0 -12px 40px rgba(40, 10, 30, 0.18)" : inTabs ? "0 6px 16px rgba(0, 0, 0, 0.16)" : "0 8px 24px rgba(40, 10, 20, 0.18)") testId="bar-middle-surface"
           box class=BarFill background-color="color.accent" opacity=(inTabs and not open ? 0.8 : 0)
           if open
             // What the sheet holds ends at the bottom of the screen, or at the keyboard's top. For

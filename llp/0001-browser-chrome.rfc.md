@@ -113,6 +113,10 @@ These come from the request of 2026-12-01. `[confirmed]` Nathan Schroeder, 2026-
 38. Going to the close-all alert fades the background to solid white (`#ffffff`, no transparency)
     rather than semi-transparent white.
 
+These come from the request of 2026-12-05. `[confirmed]` Nathan Schroeder, 2026-12-05.
+
+39. All rounded rectangles use continuous corner curves (`corner-shape="-exact-continuous"`).
+
 ## Design system
 
 The Paper page "Browser Design System" (Tailwind neutral, Inter, v0.1) gives a palette, eight
@@ -121,6 +125,15 @@ semantic roles, five type sizes, six radii and seven spacing steps. `[observed]`
 - `app.forma` holds the palette, the roles, the radii and the spacing as tokens. A view names a
   token (`color="color.text"`), not a value.
 - `design.contract` holds type, motion and surface styles. A view takes one with `class=`.
+- Every rounded rectangle uses Apple's continuous corner curve (`corner-shape="-exact-continuous"`,
+  requirement 39): open sheets (`bar-middle-surface` while open), tab cards and flights (`TabCard`,
+  `TabFlightCard`, `TabFace`, `CardIn`, `CardBack`, `Fly`), grouped surfaces (`Group`), menu tiles,
+  the Page Zoom stepper, summary pictures, favicons, tabs-button thumbnails, and the tab-count
+  badge. Full capsules (`radius.full`, closed `bar-middle-surface`) and circles (`bar-left-surface`,
+  `bar-right-surface`) stay `round` so their ends remain half-circles on every host and their
+  shadows and surface clips match their layer geometry on iOS (`CALayer.cornerCurve = .continuous`
+  already bends to half-circles at `r = h/2`, whereas Exact's outline clamps `-exact-continuous` at
+  `apple_radius_limit` and CSS `superellipse(1.6)` squares off pills and circles on the web).
 - Icons are native symbols drawn through `icons.contract`, sized as a font size (requirement 12):
   Exact's built-in symbol roles (`symbol:<role>`, which draw SF Symbols on Apple and tinted outlines
   elsewhere) wherever a role exists, and direct Apple SF Symbols (`symbol:sf/<name>`) otherwise.

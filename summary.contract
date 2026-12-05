@@ -101,7 +101,7 @@ component SummaryPicture
     loaded = true
   view
     if loaded or not expired
-      box width=width height=height flex-shrink=0 position="relative" border-radius="radius.xl" overflow="clip" background-color="color.surface-raised" testId=id
+      box width=width height=height flex-shrink=0 position="relative" border-radius="radius.xl" corner-shape="-exact-continuous" overflow="clip" background-color="color.surface-raised" testId=id
         if not loaded
           box class=Skeleton role="progressbar" aria-label="Loading picture" testId=`${id}-skeleton`
             box class=(still ? SkeletonStill : SkeletonShine)
