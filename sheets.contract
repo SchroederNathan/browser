@@ -3,7 +3,7 @@
 // @ref LLP 0001#sheets
 use Icon from "./icons.contract"
 use Favicon, hostOf, initial, isAddress, shortAddress, faviconOf from "./address.contract"
-use TypeBase, TypeXs, Group, Bare, FieldText, FieldTextBlank, PictureIn, PictureOut, FieldSurface, FieldRingIn, FieldRingOut, LeadingIn, LeadingOut, LeadingGlyphIn, LeadingGlyphOut, TrailingIn, TrailingOut, TrailingGlyphIn, TrailingGlyphOut from "./design.contract"
+use TypeBase, TypeXs, Group, Bare, FieldText, FieldTextBlank, PictureIn, PictureOut, FieldSurface, FieldRingIn, FieldRingOut, LeadingIn, LeadingOut, LeadingGlyphIn, LeadingGlyphOut, TrailingIn, TrailingOut, TrailingGlyphIn, TrailingGlyphOut, BarSurface, FindBarIn, FindBarOut, FindBarStillIn, FindBarStillOut from "./design.contract"
 
 // The top row of both sheets. It is one row through both, so a press on the address in the page
 // menu turns the menu into the search sheet without a cut: Back and Forward leave to the leading
@@ -188,3 +188,38 @@ component MenuSheet
         column flex-shrink=0 class=Group
           MenuRow(symbol="symbol:adjust", label="Site Settings", last=false, danger=false, press=toggleSettings, id="menu-settings")
           MenuRow(symbol="symbol:icon.xmark-circle", label="Close Tab", last=true, danger=true, press=closeTab, id="menu-close-tab")
+
+// Floating Find on Page bar for Android, matching the browser's glass pill surface and sitting
+// cleanly above the keyboard or bottom navigation bar.
+component FindBar
+  props
+    open: bool
+    still: bool
+    query: string
+    active: number
+    total: number
+    left: number
+    bottom: number
+    width: number
+    edit: action
+    prev: action
+    next: action
+    close: action
+  view
+    box class=(open ? (still ? FindBarStillIn : FindBarIn) : (still ? FindBarStillOut : FindBarOut)) position="absolute" left=left bottom=bottom width=width height=52 z-index=4 pointer-events=(open ? "auto" : "none") inert=(not open) aria-hidden=(not open) testId="find-bar"
+      row class=BarSurface width=width height=52 box-sizing="border-box" padding-left=14 padding-right=6 gap=4 align-items="center" border-radius="radius.full" overflow="clip" color-scheme="light" -exact-glass-tint="glass.bar-android" box-shadow="0 8px 24px rgba(40, 10, 20, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.08)"
+        Icon(symbol="symbol:search", size=16, color="color.text-secondary", weight=600)
+        input id="find-input" value=query input=edit submit=next
+          placeholder="Find on page" aria-label="Find on page" testId="find-input"
+          flex=1 min-width=0 height=48 padding-left=4 border="none" background-color="transparent" color="color.text" caret-color="color.accent"
+          font-size=16 font-weight=500 letter-spacing="-0.01em"
+          inputmode="search" enterkeyhint="search" autocapitalize="none" autocorrect="off" spellcheck=false
+        if query != ""
+          text `${active}/${total}` min-width=36 text-align="center" font-size=13 font-weight=600 font-variant-numeric="tabular-nums" color="color.text-secondary" testId="find-count"
+        box width=1 height=20 background-color="color.border" flex-shrink=0
+        button press=prev disabled=(total == 0) class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Previous Match" -exact-hit-slop="4px" testId="find-prev"
+          Icon(symbol="symbol:icon.chevron-up", size=18, color=(total > 0 ? "color.text" : "color.text-disabled"), weight=600)
+        button press=next disabled=(total == 0) class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Next Match" -exact-hit-slop="4px" testId="find-next"
+          Icon(symbol="symbol:icon.chevron-down", size=18, color=(total > 0 ? "color.text" : "color.text-disabled"), weight=600)
+        button press=close class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Close Find" -exact-hit-slop="4px" testId="find-close"
+          Icon(symbol="symbol:close", size=15, color="color.text", weight=600)

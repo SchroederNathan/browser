@@ -29,7 +29,7 @@ Design: Paper "03 Page Menu". Code: `sheets.contract`, `MenuSheet`.
 
 These page menu controls work now: Back, Forward, Copy Link, Reload, Share, Close Tab, Page Zoom,
 Summarize, and Site Settings → Reset Zoom. Site permissions and data management are not implemented.
-On iOS, Find on Page and Request Desktop/Mobile Site also work on the current tab.
+On iOS and Android, Find on Page and Request Desktop/Mobile Site also work on the current tab.
 
 ## Summaries
 

@@ -49,13 +49,24 @@
   "hatches": {
     "page": [
       "ios",
-      "web"
+      "web",
+      "android"
     ],
-    "pinch-stage": ["ios"],
-    "pinch-face": ["ios"],
-    "pinch-target": ["ios"],
+    "pinch-stage": [
+      "ios",
+      "android"
+    ],
+    "pinch-face": [
+      "ios",
+      "android"
+    ],
+    "pinch-target": [
+      "ios",
+      "android"
+    ],
     "open-tabs": [
-      "ios"
+      "ios",
+      "android"
     ]
   },
   "verify": {

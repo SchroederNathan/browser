@@ -113,3 +113,5 @@ icons
   icon.textformat-size = icon(sf "textformat.size", svg "icons/textformat-size.svg")
   icon.desktopcomputer = icon(sf "desktopcomputer", svg "icons/desktopcomputer.svg")
   icon.eyeglasses = icon(sf "eyeglasses", svg "icons/eyeglasses.svg")
+  icon.chevron-up = icon(sf "chevron.up", svg "icons/chevron-up.svg")
+  icon.chevron-down = icon(sf "chevron.down", svg "icons/chevron-down.svg")

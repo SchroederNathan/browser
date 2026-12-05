@@ -5,7 +5,7 @@ use Icon from "./icons.contract"
 use zoomSite, zoomFor, saveZoom from "./zoom.contract"
 use Favicon, initial, hostOf, isAddress, addressOf, shortAddress, faviconOf from "./address.contract"
 use BrowserTab, TabPage, TabCard, TabFlightCard, newTab, settleBackground, tabRequestReload, tabStartLoad, tabCommitLoad, tabFinishLoad, tabFailLoad, tabKickLoad, tabAdvanceLoad from "./tabs.contract"
-use SheetField, SearchSheet, MenuSheet from "./sheets.contract"
+use SheetField, SearchSheet, MenuSheet, FindBar from "./sheets.contract"
 use BinCard, CloseAllAlert from "./close-all.contract"
 use SummarySheet, SummaryPage, SummaryStart, SummaryDoc, SummaryDone from "./summary.contract"
 use clearSiteData, ClearedSiteData from "@exact/browser"
@@ -24,6 +24,25 @@ routes nav
 shape Page
   platform: string
   iframePartition: bool
+
+shape AndroidCapture
+  ok: bool
+  path: string
+
+shape FindCounts
+  active: number
+  total: number
+  query: string
+
+shape AndroidOk
+  ok: bool
+
+shape AndroidPageInfo
+  ok: bool
+  url: string
+  title: string
+  canGoBack: bool
+  canGoForward: bool
 
 shape Segment
   x: number
@@ -62,6 +81,13 @@ component ExactBrowser
   state menuSettings = false
   state findTab = ""
   state findRequest = 0
+  state findOpen = false
+  state findQuery = ""
+  state findActive = 0
+  state findTotal = 0
+  state findTarget = ""
+  state androidShotTab = ""
+  state androidLoadedTab = ""
   state nextId = 2
   // What is behind the bar: a page, or the tab grid.
   state screen = "browse"
@@ -143,6 +169,8 @@ component ExactBrowser
   derive partitioned = page.iframePartition
   derive w = viewport.width
   derive h = viewport.height
+  derive pageTop = android ? viewport.safeAreaTop : 0
+  derive pageH = h - pageTop
   derive book = viewport.horizontalViewportSegments == 2
   derive paneX = book ? (match viewport.segments.at(1) { case some(s) => s.x, case none => 0 }) : 0
   derive paneW = book ? (match viewport.segments.at(1) { case some(s) => s.width, case none => w }) : w
@@ -166,7 +194,7 @@ component ExactBrowser
   derive activeIcon = match active { case some(t) => (t.icon != "" ? t.icon : faviconOf(icons, hostOf(t.url))), case none => faviconOf(icons, hostOf(url)) }
   derive activePrivate = match active { case some(t) => t.private, case none => privatePage }
   derive activeCanGoBack = match active { case some(t) => t.canGoBack, case none => false }
-  derive canHandleBack = asking or open or (inTabs and current != "") or (not inTabs and activeCanGoBack)
+  derive canHandleBack = asking or open or findOpen or (inTabs and current != "") or (not inTabs and activeCanGoBack)
   derive activeLoadPhase = match active { case some(t) => t.loadPhase, case none => "idle" }
   derive activeLoadProgress = match active { case some(t) => t.loadProgress, case none => 0 }
   derive activeLoadNav = match active { case some(t) => t.loadNav, case none => 0 }
@@ -190,6 +218,10 @@ component ExactBrowser
   mutation begun as shape SummaryStart
   mutation stopped as shape SummaryDone
   mutation clearedPrivate as shape ClearedSiteData
+  mutation androidShot as shape AndroidCapture then androidShotDone
+  mutation androidFindRes as shape FindCounts then androidFindUpdated
+  mutation androidPageRes as shape AndroidPageInfo then androidPageSynced
+  mutation androidAction as shape AndroidOk
   derive pageError = match pageText { case some(p) => p.error, case none => "" }
   derive pageDetail = match pageText { case some(p) => p.detail, case none => "" }
   derive job = match begun { case some(s) => s.job, case none => "" }
@@ -286,6 +318,8 @@ component ExactBrowser
   // @ref LLP 0001#sheet-focus
   task focusField when sheet == "search"
     after(295, focusAddress)
+  task focusFindTask when android and findOpen
+    after(220, focusFindInput)
   task learnKeyboard when sheet == "search" and keyboardUp and viewport.keyboardHeight != keyboardSeen
     after(400, rememberKeyboard)
   task snap when snapDue > 0 key=snapDue
@@ -381,6 +415,8 @@ component ExactBrowser
     // A private tab leaves no icon behind.
     if icon != "" and not private
       icons = [`${host} ${icon}`].concat(icons.filter(i => not i.startsWith(`${host} `))).slice(0, 80)
+    if android
+      send androidAction = androidSyncInsets(`frame-${id}`)
     if id == current
       snapDue = snapDue + 1
   action loadFailed(id: string, e: FrameNavigation)
@@ -400,12 +436,42 @@ component ExactBrowser
       tabs = tabs.map(t => t.id == id ? BrowserTab(t, shot=e.path, shots=t.shots + 1) : t)
     if leaving and id == current and e.error == ""
       flight = "cover"
+  action androidShotDone
+    match androidShot
+      case some(res)
+        if res.ok and res.path != ""
+          let id = androidShotTab
+          tabs = tabs.map(t => t.id == id ? BrowserTab(t, shot=res.path, shots=t.shots + 1) : t)
+          if leaving and id == current
+            flight = "cover"
+      case none
+        androidShotTab = androidShotTab
+  action pageLoaded(id: string)
+    if android and not partitioned
+      androidLoadedTab = id
+      // exact-accept type-performance-now-persisted
+      send androidPageRes = androidPageLoaded(`frame-${id}`)
+  action androidPageSynced
+    match androidPageRes
+      case some(info)
+        if info.ok
+          let id = androidLoadedTab
+          tabs = tabs.map(t => t.id == id ? tabFinishLoad(BrowserTab(t, url=(info.url != "" and info.url != "about:blank" and info.url != `${t.url}/` ? info.url : t.url), title=(info.title != "" ? info.title : t.title), canGoBack=info.canGoBack, canGoForward=info.canGoForward), id == current) : t)
+          if id == current
+            snapDue = snapDue + 1
+      case none
+        androidLoadedTab = androidLoadedTab
   action snapPage
     snapDue = 0
     if not inTabs and not open and not leaving and flight == "none"
       match active
         case some(t)
-          captureScreenshot(`frame-${t.id}`, shotPath(t.id, t.shots + 1))
+          if android
+            androidShotTab = t.id
+            // exact-accept type-performance-now-persisted
+            send androidShot = captureAndroidTab(`frame-${t.id}`, shotPath(t.id, t.shots + 1))
+          else
+            captureScreenshot(`frame-${t.id}`, shotPath(t.id, t.shots + 1))
         case none
           snapDue = 0
   action asked(e: FrameNewWindow)
@@ -426,7 +492,12 @@ component ExactBrowser
           pinching = true
           privatePage = activePrivate
           pagerRestPrivate = activePrivate
-          captureScreenshot(`frame-${t.id}`, shotPath(t.id, t.shots + 1))
+          if android
+            androidShotTab = t.id
+            // exact-accept type-performance-now-persisted
+            send androidShot = captureAndroidTab(`frame-${t.id}`, shotPath(t.id, t.shots + 1))
+          else
+            captureScreenshot(`frame-${t.id}`, shotPath(t.id, t.shots + 1))
         case none
           pinching = false
   action revealFirstSlot
@@ -455,7 +526,14 @@ component ExactBrowser
             showGrid()
           else
             leaving = true
-          captureScreenshot(`frame-${t.id}`, shotPath(t.id, t.shots + 1))
+          if findOpen
+            closeFindBar()
+          if android
+            androidShotTab = t.id
+            // exact-accept type-performance-now-persisted
+            send androidShot = captureAndroidTab(`frame-${t.id}`, shotPath(t.id, t.shots + 1))
+          else
+            captureScreenshot(`frame-${t.id}`, shotPath(t.id, t.shots + 1))
         case none
           screen = "tabs"
           pagerRestPrivate = privatePage
@@ -475,7 +553,7 @@ component ExactBrowser
     let card = frame(`preview-${current}`)
     if card.width > 0
       flyX = card.x + card.width / 2 - w / 2
-      flyY = card.y + card.height / 2 - h / 2
+      flyY = card.y + card.height / 2 - (pageTop + pageH / 2)
       flyScale = card.width / w
       flight = "down"
     else
@@ -542,6 +620,8 @@ component ExactBrowser
       blur()
       sheet = "none"
       composing = false
+    if findOpen
+      closeFindBar()
   action pressRight
     if inTabs
       match first(recent.filter(t => t.private == privatePage))
@@ -567,6 +647,8 @@ component ExactBrowser
   action handleAndroidBack
     if asking
       keepAll()
+    else if findOpen
+      closeFindBar()
     else if sheet == "summary"
       leaveSummary()
     else if sheet == "menu" and menuSettings
@@ -630,13 +712,25 @@ component ExactBrowser
 
   // The page menu.
   action goBack
-    traverseHistory(`frame-${current}`, -1)
+    if android and not partitioned
+      // exact-accept type-performance-now-persisted
+      send androidAction = androidHistory(`frame-${current}`, -1)
+    else
+      traverseHistory(`frame-${current}`, -1)
   action goForward
-    traverseHistory(`frame-${current}`, 1)
+    if android and not partitioned
+      // exact-accept type-performance-now-persisted
+      send androidAction = androidHistory(`frame-${current}`, 1)
+    else
+      traverseHistory(`frame-${current}`, 1)
   action reloadPage
     if not leaving and current != ""
       tabs = tabs.map(t => t.id == current ? tabRequestReload(t) : t)
-      reload(`frame-${current}`)
+      if android and not partitioned
+        // exact-accept type-performance-now-persisted
+        send androidAction = androidReload(`frame-${current}`)
+      else
+        reload(`frame-${current}`)
     sheet = "none"
   action toggleDesktopSite
     tabs = tabs.map(t => t.id == current ? tabRequestReload(BrowserTab(t, desktopSite=not t.desktopSite)) : t)
@@ -652,7 +746,57 @@ component ExactBrowser
     findTab = current
     findRequest = findRequest + 1
     sheet = "none"
+    if android and current != ""
+      findTarget = current
+      findQuery = ""
+      findActive = 0
+      findTotal = 0
+      findOpen = true
+  action focusFindInput
+    focus("find-input")
+  action editFind(text: string)
+    findQuery = text
+    if android and findTarget != ""
+      if text == ""
+        findActive = 0
+        findTotal = 0
+        // exact-accept type-performance-now-persisted
+        send androidAction = androidFindClear(`frame-${findTarget}`)
+      else
+        // exact-accept type-performance-now-persisted
+        send androidFindRes = androidFind(`frame-${findTarget}`, text)
+  action findNext
+    if android and findTarget != "" and findQuery != ""
+      // exact-accept type-performance-now-persisted
+      send androidFindRes = androidFindStep(`frame-${findTarget}`, true)
+  action findPrev
+    if android and findTarget != "" and findQuery != ""
+      // exact-accept type-performance-now-persisted
+      send androidFindRes = androidFindStep(`frame-${findTarget}`, false)
+  action androidFindUpdated
+    match androidFindRes
+      case some(res)
+        if res.query == findQuery
+          findActive = res.active
+          findTotal = res.total
+      case none
+        findActive = 0
+        findTotal = 0
+  action closeFindBar
+    if findOpen
+      let target = findTarget
+      findOpen = false
+      findQuery = ""
+      findActive = 0
+      findTotal = 0
+      findTarget = ""
+      blur()
+      if android and target != ""
+        // exact-accept type-performance-now-persisted
+        send androidAction = androidFindClear(`frame-${target}`)
   action closeCurrent
+    if findOpen
+      closeFindBar()
     let rest = recent.filter(t => t.id != current and t.private == activePrivate)
     if rest.length > 0
       retiredTabs = retiredTabs.concat(tabs.filter(t => t.id == current))
@@ -792,7 +936,7 @@ component ExactBrowser
     let card = frame(`preview-${id}`)
     if card.width > 0 and not viewport.prefersReducedMotion
       flyX = card.x + card.width / 2 - w / 2
-      flyY = card.y + card.height / 2 - h / 2
+      flyY = card.y + card.height / 2 - (pageTop + pageH / 2)
       flyScale = card.width / w
       flight = "lift"
     else
@@ -864,7 +1008,7 @@ component ExactBrowser
               data-find=`${t.id == findTab ? findRequest : 0}`
               // Scale the rendered page without changing its layout, so Page Zoom keeps the page's
               // wrapping and only changes the size of its pixels. @ref LLP 0001#page-zoom
-              position="absolute" left=0 top=0 width="100%" height="100%" scale=(zoomFor(t.private ? privateZooms : siteZooms, zoomSite(t.url)) / 100) transform-origin="0% 0%" border="none" display=(android or t.id == current ? "flex" : "none") z-index=(t.id == current ? 2 : 0) pointer-events=(t.id == current ? "auto" : "none") inert=(t.id != current) aria-hidden=(t.id != current)
+              position="absolute" left=0 top=pageTop width=w height=pageH scale=(zoomFor(t.private ? privateZooms : siteZooms, zoomSite(t.url)) / 100) transform-origin="0% 0%" border="none" display=(android or t.id == current ? "flex" : "none") z-index=(t.id == current ? 2 : 0) pointer-events=(t.id == current ? "auto" : "none") inert=(t.id != current) aria-hidden=(t.id != current)
               apple.allowsBackForwardNavigationGestures=true
               data-desktop=(t.desktopSite ? "true" : "false")
               navigate=started(t.id) currententrychange=moved(t.id) navigatesuccess=arrived(t.id) navigateerror=loadFailed(t.id) capture=captured(t.id) newwindow=asked
@@ -872,10 +1016,10 @@ component ExactBrowser
             iframe t.src id=`frame-${t.id}` hatch="page" data-top=`${viewport.safeAreaTop}` data-home=`${viewport.safeAreaBottom}` data-bar=`${barBottom + 56}` testId=`frame-${t.id}` title=t.title
               data-overview=(t.id == current and (not inTabs or pinching) and not open and not leaving and flight == "none" ? "ready" : "off")
               data-find=`${t.id == findTab ? findRequest : 0}`
-              position="absolute" left=0 top=0 width="100%" height="100%" scale=(zoomFor(t.private ? privateZooms : siteZooms, zoomSite(t.url)) / 100) transform-origin="0% 0%" border="none" display=(android or t.id == current ? "flex" : "none") z-index=(t.id == current ? 2 : 0) pointer-events=(t.id == current ? "auto" : "none") inert=(t.id != current) aria-hidden=(t.id != current)
+              position="absolute" left=0 top=pageTop width=w height=pageH scale=(zoomFor(t.private ? privateZooms : siteZooms, zoomSite(t.url)) / 100) transform-origin="0% 0%" border="none" display=(android or t.id == current ? "flex" : "none") z-index=(t.id == current ? 2 : 0) pointer-events=(t.id == current ? "auto" : "none") inert=(t.id != current) aria-hidden=(t.id != current)
               apple.allowsBackForwardNavigationGestures=true
               data-desktop=(t.desktopSite ? "true" : "false")
-              navigate=started(t.id) currententrychange=moved(t.id) navigatesuccess=arrived(t.id) navigateerror=loadFailed(t.id) capture=captured(t.id) newwindow=asked
+              load=pageLoaded(t.id) navigate=started(t.id) currententrychange=moved(t.id) navigatesuccess=arrived(t.id) navigateerror=loadFailed(t.id) capture=captured(t.id) newwindow=asked
 
       if not inTabs and current == ""
         box position="absolute" left=0 top=0 width=w height=h background-color="color.surface"
@@ -915,9 +1059,9 @@ component ExactBrowser
         match active
           case some(t)
             if t.shot != ""
-              image t.shot load=coverLoaded class=Fly position="absolute" left=0 top=0 width=w height=h translate=`${flyX}px ${flyY}px` scale=flyScale border-radius=`0px 0px ${flyRadius}px ${flyRadius}px` object-fit="cover" object-position="top" alt="" pointer-events="none" testId="page-cover"
+              image t.shot load=coverLoaded class=Fly position="absolute" left=0 top=pageTop width=w height=pageH translate=`${flyX}px ${flyY}px` scale=flyScale border-radius=`0px 0px ${flyRadius}px ${flyRadius}px` object-fit="cover" object-position="top" alt="" pointer-events="none" testId="page-cover"
             else
-              box class=Fly position="absolute" left=0 top=0 width=w height=h translate=`${flyX}px ${flyY}px` scale=flyScale border-radius=`0px 0px ${flyRadius}px ${flyRadius}px` background-color="color.background" pointer-events="none" testId="page-cover"
+              box class=Fly position="absolute" left=0 top=pageTop width=w height=pageH translate=`${flyX}px ${flyY}px` scale=flyScale border-radius=`0px 0px ${flyRadius}px ${flyRadius}px` background-color="color.background" pointer-events="none" testId="page-cover"
           case none
             box
 
@@ -933,11 +1077,14 @@ component ExactBrowser
       if asking
         CloseAllAlert(phase=closing, cards=binCards, current=closeSelected, private=privatePage, count=closeCount, others=closeOthers, width=w, height=h, centerX=(paneX + paneW / 2), safeTop=viewport.safeAreaTop, safeBottom=viewport.safeAreaBottom, cardWidth=cardW, previewHeight=previewH, confirm=closeAll, cancel=keepAll)
 
+      if android
+        FindBar(open=findOpen, still=viewport.prefersReducedMotion, query=findQuery, active=findActive, total=findTotal, left=barX, bottom=(keyboardUp ? viewport.keyboardHeight + 12 : barBottom), width=barW, edit=editFind, prev=findPrev, next=findNext, close=closeFindBar)
+
       // The bar's three glass surfaces. Each keeps its place in the tree through every state, so
       // one spring carries it between them. @ref LLP 0001#one-spring
       // A finger that pulls the sheet moves this layer. The middle surface morphs inside it.
       SheetPull(pull=pull, still=viewport.prefersReducedMotion, open=open, width=w, height=h)
-        column class=BarSurface -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) pan=pullSheet panrelease=dropSheet touch-action="none" pointer-events="auto" color-scheme="light" position="absolute" left=midX bottom=midBottom width=midW height=midH border-radius=midRadius overflow="clip" -exact-glass-tint=(open ? (android ? "glass.sheet-android" : "glass.sheet") : inTabs ? "glass.accent" : android ? "glass.bar-android" : "transparent") box-shadow=(open ? (android ? "0 -12px 40px rgba(40, 10, 30, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.06)" : "0 -12px 40px rgba(40, 10, 30, 0.18)") : inTabs ? "0 6px 16px rgba(0, 0, 0, 0.16)" : android ? "0 8px 24px rgba(40, 10, 20, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.08)" : "0 8px 24px rgba(40, 10, 20, 0.18)") testId="bar-middle-surface"
+        column class=BarSurface -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) pan=pullSheet panrelease=dropSheet touch-action="none" pointer-events=(findOpen ? "none" : "auto") opacity=(findOpen ? 0 : 1) inert=findOpen color-scheme="light" position="absolute" left=midX bottom=midBottom width=midW height=midH border-radius=midRadius overflow="clip" -exact-glass-tint=(open ? (android ? "glass.sheet-android" : "glass.sheet") : inTabs ? "glass.accent" : android ? "glass.bar-android" : "transparent") box-shadow=(open ? (android ? "0 -12px 40px rgba(40, 10, 30, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.06)" : "0 -12px 40px rgba(40, 10, 30, 0.18)") : inTabs ? "0 6px 16px rgba(0, 0, 0, 0.16)" : android ? "0 8px 24px rgba(40, 10, 20, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.08)" : "0 8px 24px rgba(40, 10, 20, 0.18)") testId="bar-middle-surface"
           box class=BarFill background-color="color.accent" opacity=(inTabs and not open ? 0.8 : 0)
           if open
             // What the sheet holds ends at the bottom of the screen, or at the keyboard's top. For
@@ -964,7 +1111,7 @@ component ExactBrowser
                   SearchSheet(recents=recents, icons=icons, pick=pick, fill=fill)
               else if sheet == "menu"
                 scroll class=SheetContent flex=1 min-height=0 scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-left="space-4" padding-right="space-4" padding-bottom=(viewport.safeAreaBottom + 16) testId="sheet-scroll"
-                  MenuSheet(closeTab=closeCurrent, sharePage=sharePage, canFind=(page.platform == "ios" and current != ""), findOnPage=findOnPage, canRequestDesktop=(page.platform == "ios"), desktopSite=(match active { case some(t) => t.desktopSite, case none => false }), toggleDesktopSite=toggleDesktopSite, later=later, summarize=summarize, percent=percent, site=site, setZoom=setZoom, settings=menuSettings, toggleSettings=toggleMenuSettings)
+                  MenuSheet(closeTab=closeCurrent, sharePage=sharePage, canFind=((page.platform == "ios" or android) and current != ""), findOnPage=findOnPage, canRequestDesktop=(page.platform == "ios" or android), desktopSite=(match active { case some(t) => t.desktopSite, case none => false }), toggleDesktopSite=toggleDesktopSite, later=later, summarize=summarize, percent=percent, site=site, setZoom=setZoom, settings=menuSettings, toggleSettings=toggleMenuSettings)
                 // Quietly prewarm the wgpu device, summaryGlass pipelines, and Shadow/CARenderer
                 // AFTER the page menu finishes opening (`menuWarmed` at 420 ms), so neither
                 // opening the menu nor tapping Summarize stalls on cold GPU/CARenderer setup.
@@ -1001,9 +1148,9 @@ component ExactBrowser
           box class=(inTabs and not open ? PictureIn : PictureOut)
             Icon(symbol="symbol:add", size=20, color="color.on-accent", weight=400)
 
-      column class=BarSurface -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) color-scheme="light" position="absolute" left=leftX bottom=sideBottom width=sideSize height=sideSize border-radius=(sideSize / 2) overflow="clip" -exact-glass-tint=(inTabs ? "glass.control" : android ? "glass.bar-android" : "transparent") box-shadow=(android ? (inTabs ? "0 4px 12px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.06)" : "0 8px 24px rgba(40, 10, 20, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.08)") : "none") testId="bar-left-surface"
+      column class=BarSurface -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) opacity=(findOpen ? 0 : 1) pointer-events=(findOpen ? "none" : "auto") color-scheme="light" position="absolute" left=leftX bottom=sideBottom width=sideSize height=sideSize border-radius=(sideSize / 2) overflow="clip" -exact-glass-tint=(inTabs ? "glass.control" : android ? "glass.bar-android" : "transparent") box-shadow=(android ? (inTabs ? "0 4px 12px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.06)" : "0 8px 24px rgba(40, 10, 20, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.08)") : "none") testId="bar-left-surface"
         box class=BarFill background-color="color.surface-raised" opacity=(inTabs ? 0.7 : 0)
-        button press=pressLeft hatch="open-tabs" class=Bare position="absolute" left=0 top=0 width=sideSize height=sideSize aria-label=(inTabs ? "Close All Tabs" : "Tabs") inert=(open or asking) -exact-hit-slop="4px" testId="bar-left"
+        button press=pressLeft hatch="open-tabs" class=Bare position="absolute" left=0 top=0 width=sideSize height=sideSize aria-label=(inTabs ? "Close All Tabs" : "Tabs") inert=(open or asking or findOpen) -exact-hit-slop="4px" testId="bar-left"
           box class=(inTabs ? PictureOut : PictureIn)
             // The two most recent tabs, the front one on top.
             box width=26 height=26 position="relative"
@@ -1026,9 +1173,9 @@ component ExactBrowser
           box class=(inTabs ? PictureIn : PictureOut)
             Icon(symbol="symbol:icon.xmark-square", size=19, color="color.text", weight=500)
 
-      column class=BarSurface -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) color-scheme="light" position="absolute" left=rightX bottom=sideBottom width=sideSize height=sideSize border-radius=(sideSize / 2) overflow="clip" -exact-glass-tint=(inTabs ? "glass.control" : android ? "glass.bar-android" : "transparent") box-shadow=(android ? (inTabs ? "0 4px 12px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.06)" : "0 8px 24px rgba(40, 10, 20, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.08)") : "none") testId="bar-right-surface"
+      column class=BarSurface -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) opacity=(findOpen ? 0 : 1) pointer-events=(findOpen ? "none" : "auto") color-scheme="light" position="absolute" left=rightX bottom=sideBottom width=sideSize height=sideSize border-radius=(sideSize / 2) overflow="clip" -exact-glass-tint=(inTabs ? "glass.control" : android ? "glass.bar-android" : "transparent") box-shadow=(android ? (inTabs ? "0 4px 12px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.06)" : "0 8px 24px rgba(40, 10, 20, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.08)") : "none") testId="bar-right-surface"
         box class=BarFill background-color="color.surface-raised" opacity=(inTabs ? 0.7 : 0)
-        button press=pressRight class=Bare position="absolute" left=0 top=0 width=sideSize height=sideSize aria-label=(inTabs ? "Done" : "New Tab") inert=(open or asking) -exact-hit-slop="4px" testId="bar-right"
+        button press=pressRight class=Bare position="absolute" left=0 top=0 width=sideSize height=sideSize aria-label=(inTabs ? "Done" : "New Tab") inert=(open or asking or findOpen) -exact-hit-slop="4px" testId="bar-right"
           box class=(inTabs ? PictureOut : PictureIn)
             Icon(symbol="symbol:add", size=20, color="-exact-label", weight=400)
           box class=(inTabs ? PictureIn : PictureOut)
