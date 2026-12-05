@@ -180,12 +180,7 @@ internal object PageRegistry {
             state.active = isActive
             if (isActive) {
                 if (web.visibility != View.VISIBLE) web.visibility = View.VISIBLE
-                web.onResume()
-                web.postInvalidateOnAnimation()
-                (web.parent as? View)?.postInvalidateOnAnimation()
-            } else {
-                if (web.visibility != View.INVISIBLE) web.visibility = View.INVISIBLE
-                web.onPause()
+                web.post { web.invalidate() }
             }
         }
 
@@ -217,8 +212,9 @@ internal object PageRegistry {
         val state = stateOf(web)
         val bar = if (state.barDp.isFinite()) state.barDp else 0f
         injectInsets(web, bar)
-        web.postInvalidateOnAnimation()
-        (web.parent as? View)?.postInvalidateOnAnimation()
+        web.post { web.invalidate() }
+        main.postDelayed({ web.invalidate() }, 200L)
+        main.postDelayed({ web.invalidate() }, 700L)
         return JSONObject()
             .put("ok", true)
             .put("url", web.url ?: "")
@@ -401,6 +397,7 @@ internal object PageRegistry {
             reply.send(JSONObject().put("ok", false).put("path", ""))
             return
         }
+        web.post { web.invalidate() }
 
         io.execute {
             try {
