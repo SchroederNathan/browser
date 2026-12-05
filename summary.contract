@@ -102,9 +102,8 @@ component SummaryPicture
   view
     if loaded or not expired
       box width=width height=height flex-shrink=0 position="relative" border-radius="radius.xl" overflow="clip" background-color="color.surface-raised" testId=id
-        if not loaded
-          box class=Skeleton role="progressbar" aria-label="Loading picture" testId=`${id}-skeleton`
-            box class=(still ? SkeletonStill : SkeletonShine)
+        box class=Skeleton opacity=(loaded ? 0 : 1) transition=pictureMotion(still) pointer-events="none" role=(loaded ? "presentation" : "progressbar") aria-hidden=loaded aria-label="Loading picture" testId=`${id}-skeleton`
+          box class=(still or loaded ? SkeletonStill : SkeletonShine)
         image src load=shown opacity=(loaded ? 1 : 0) transition=pictureMotion(still) position="absolute" left=0 top=0 width=width height=height object-fit="cover" alt=alt
 
 fn statusStage(step: string, trying: number, asking: bool, hasTokens: bool, beat: number): number = step == "reading" ? 0 : trying > 0 and not hasTokens ? 5 : step == "ready" or step == "checking" or asking ? 1 : hasTokens ? 4 : beat == 0 ? 2 : 3
@@ -151,6 +150,7 @@ component SummaryStatus
     links: number
     images: number
     still: bool
+    android: bool
   state beat = 0
   task advanceBeat when step == "asked" and not asking and not hasTokens and beat == 0
     after(2000, nextBeat)
@@ -164,7 +164,7 @@ component SummaryStatus
   view
     column gap="space-1" padding-top="space-1" role="status" aria-label=`${label} ${detail}` testId="summary-status"
       row align-items="center" gap=8 height=24
-        image "symbol:sparkles" -exact-symbol-effect=(still ? "none" : "breathe") font-size=15 font-weight=600 color="neutral-600" aria-hidden=true flex-shrink=0
+        image "symbol:sparkles" -exact-symbol-effect=(still ? "none" : android ? "pulse" : "breathe") font-size=15 font-weight=600 color="neutral-600" aria-hidden=true flex-shrink=0
         box position="relative" height=24 flex=1 min-width=0
           StatusPhrase(label="Reading page…", index=0, active=stage, still=still)
           StatusPhrase(label="Analyzing page…", index=1, active=stage, still=still)
@@ -215,8 +215,8 @@ component SummaryNotice
         button press=press class=Bare height=44 padding-left="space-4" padding-right="space-4" margin-top="space-1" display="flex" align-items="center" border-radius="radius.full" background-color="color.accent" -exact-hit-slop="2px 0px" testId="summary-retry"
           text action font-size=15 font-weight=600 color="color.on-accent"
 
-fn noticeTitle(error: string, reason: string): string = error == "unavailable" ? (reason == "not-enabled" ? "Apple Intelligence is off" : reason == "model-not-ready" ? "The model is not ready yet" : "Summaries are not available") : error == "empty" ? "Not enough to summarize" : error == "unreadable" ? "This page cannot be read" : "The summary stopped"
-fn noticeMessage(error: string, reason: string): string = error == "unavailable" ? (reason == "not-enabled" ? "Turn on Apple Intelligence in Settings. Summaries are written on this device." : reason == "model-not-ready" ? "The device is still preparing its model. Try again in a few minutes." : reason == "os" ? "Summaries need iOS 26 or later, on a device that supports Apple Intelligence." : "Summaries are written on the device, and this device has no model for them.") : error == "empty" ? "This page has too little text." : error == "unreadable" ? "The browser could not read this page's text." : reason == "NotReadableError" ? "The model on this device declined this page." : reason == "NotSupportedError" ? "The model on this device does not support this page's language." : "The model on this device could not finish. Try again."
+fn noticeTitle(error: string, reason: string, android: bool): string = error == "unavailable" ? (reason == "not-enabled" ? (android ? "On-device AI is off" : "Apple Intelligence is off") : reason == "model-not-ready" ? "The model is not ready yet" : "Summaries are not available") : error == "empty" ? "Not enough to summarize" : error == "unreadable" ? "This page cannot be read" : "The summary stopped"
+fn noticeMessage(error: string, reason: string, android: bool): string = error == "unavailable" ? (reason == "not-enabled" ? (android ? "Turn on on-device AI in system settings. Summaries are written on this device." : "Turn on Apple Intelligence in Settings. Summaries are written on this device.") : reason == "model-not-ready" ? "The device is still preparing its model. Try again in a few minutes." : reason == "disk" ? "Not enough free storage to download the on-device model." : reason == "os" ? (android ? "Summaries need a newer Android version on a device that supports Gemini Nano." : "Summaries need iOS 26 or later, on a device that supports Apple Intelligence.") : reason == "device-not-eligible" and android ? "Summaries are written on the device, and this device does not support Gemini Nano." : "Summaries are written on the device, and this device has no model for them.") : error == "empty" ? "This page has too little text." : error == "unreadable" ? "The browser could not read this page's text." : reason == "NotReadableError" ? "The model on this device declined this page." : reason == "NotSupportedError" ? "The model on this device does not support this page's language." : reason == "background" ? "Return to the app to finish the summary." : reason == "rate-limited" or reason == "quota" ? "The on-device model is busy. Try again in a moment." : reason == "disk" ? "Not enough free storage for the on-device model." : "The model on this device could not finish. Try again."
 
 // The summary sheet below its top row. Its optical rising emergence, refraction and progressive
 // blur are drawn by `summaryGlass` (gpu/src/summary_glass.wgsl) over the live captured subtree.
@@ -242,6 +242,7 @@ component SummarySheet
     reopened: bool
     width: number
     still: bool
+    android: bool
     open: action
     retry: action
   // A picture that has not loaded 12 seconds after the summary ended gives its place up.
@@ -260,11 +261,11 @@ component SummarySheet
       if lead != "" and phase != "failed"
         SummaryPicture(src=lead, alt=leadAlt, width=width, height=round(width / max(1.5, min(2.4, leadRatio))), still=still, expired=expired, id="summary-lead")
       if phase == "failed"
-        SummaryNotice(symbol="symbol:sparkles", title=noticeTitle(error, reason), message=noticeMessage(error, reason), action=(error == "unavailable" ? "" : "Try Again"), press=retry)
+        SummaryNotice(symbol="symbol:sparkles", title=noticeTitle(error, reason, android), message=noticeMessage(error, reason, android), action=(error == "unavailable" ? "" : "Try Again"), press=retry)
       else
         if body.length == 0
           box -exact-exit-animation="fade-out 150ms ease-out both"
-            SummaryStatus(step=step, trying=trying, asking=asking, hasTokens=hasTokens, links=pageLinks, images=pageImages, still=still)
+            SummaryStatus(step=step, trying=trying, asking=asking, hasTokens=hasTokens, links=pageLinks, images=pageImages, still=still, android=android)
         else
           column gap="space-4" aria-busy=(phase == "writing") testId="summary-body"
             for b in body key=b.id
