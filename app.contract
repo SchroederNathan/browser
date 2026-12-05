@@ -209,6 +209,7 @@ component ExactBrowser
   derive privateTabs = visibleOrder.filter(t => t.private)
   derive shownTabs = privatePage ? privateTabs : regularTabs
   derive asking = closing != "none"
+  derive pageCovered = (inTabs and not pinching) or open or asking
 
   // The summary. `pageText` reads the page, and `begun` starts the model; `reply` is the model's text
   // so far, read again while the model writes; `doc` is that text as blocks.
@@ -1003,20 +1004,20 @@ component ExactBrowser
           box position="absolute" left=0 top=0 width="100%" height="100%" background-color="color.background" z-index=1 pointer-events="none" aria-hidden=true
         for t in mountedTabs key=t.id
           if partitioned
-            iframe t.src id=`frame-${t.id}` hatch="page" data-active=(t.id == current ? "true" : "false") data-src=t.src data-url=t.url data-top=`${viewport.safeAreaTop}` data-home=`${viewport.safeAreaBottom}` data-bar=`${barBottom + 56}` partition=(t.private ? (android ? "persist:private" : "private") : "persist:browser") testId=`frame-${t.id}` title=t.title
+            iframe t.src id=`frame-${t.id}` hatch="page" data-active=(t.id == current ? "true" : "false") data-covered=(pageCovered ? "true" : "false") data-src=t.src data-url=t.url data-top=`${viewport.safeAreaTop}` data-home=`${viewport.safeAreaBottom}` data-bar=`${barBottom + 56}` partition=(t.private ? (android ? "persist:private" : "private") : "persist:browser") testId=`frame-${t.id}` title=t.title
               data-overview=(t.id == current and (not inTabs or pinching) and not open and not leaving and flight == "none" ? "ready" : "off")
               data-find=`${t.id == findTab ? findRequest : 0}`
               // Scale the rendered page without changing its layout, so Page Zoom keeps the page's
               // wrapping and only changes the size of its pixels. @ref LLP 0001#page-zoom
-              position="absolute" left=(android and t.id != current ? 0 - w - 200 : 0) top=pageTop width=w height=pageH scale=(zoomFor(t.private ? privateZooms : siteZooms, zoomSite(t.url)) / 100) transform-origin="0% 0%" border="none" display=(android or t.id == current ? "flex" : "none") z-index=(t.id == current ? 2 : 0) pointer-events=(t.id == current ? "auto" : "none") inert=(t.id != current) aria-hidden=(t.id != current)
+              position="absolute" left=(android and t.id != current ? 0 - w - 200 : 0) top=pageTop width=w height=pageH scale=(zoomFor(t.private ? privateZooms : siteZooms, zoomSite(t.url)) / 100) transform-origin="0% 0%" border="none" display=(android or t.id == current ? "flex" : "none") z-index=(t.id == current ? 2 : 0) pointer-events=(t.id == current ? "auto" : "none") inert=(t.id != current or pageCovered) aria-hidden=(t.id != current or pageCovered)
               apple.allowsBackForwardNavigationGestures=true
               data-desktop=(t.desktopSite ? "true" : "false")
               navigate=started(t.id) currententrychange=moved(t.id) navigatesuccess=arrived(t.id) navigateerror=loadFailed(t.id) capture=captured(t.id) newwindow=asked
           else
-            iframe t.src id=`frame-${t.id}` hatch="page" data-active=(t.id == current ? "true" : "false") data-src=t.src data-url=t.url data-top=`${viewport.safeAreaTop}` data-home=`${viewport.safeAreaBottom}` data-bar=`${barBottom + 56}` testId=`frame-${t.id}` title=t.title
+            iframe t.src id=`frame-${t.id}` hatch="page" data-active=(t.id == current ? "true" : "false") data-covered=(pageCovered ? "true" : "false") data-src=t.src data-url=t.url data-top=`${viewport.safeAreaTop}` data-home=`${viewport.safeAreaBottom}` data-bar=`${barBottom + 56}` testId=`frame-${t.id}` title=t.title
               data-overview=(t.id == current and (not inTabs or pinching) and not open and not leaving and flight == "none" ? "ready" : "off")
               data-find=`${t.id == findTab ? findRequest : 0}`
-              position="absolute" left=(android and t.id != current ? 0 - w - 200 : 0) top=pageTop width=w height=pageH scale=(zoomFor(t.private ? privateZooms : siteZooms, zoomSite(t.url)) / 100) transform-origin="0% 0%" border="none" display=(android or t.id == current ? "flex" : "none") z-index=(t.id == current ? 2 : 0) pointer-events=(t.id == current ? "auto" : "none") inert=(t.id != current) aria-hidden=(t.id != current)
+              position="absolute" left=(android and t.id != current ? 0 - w - 200 : 0) top=pageTop width=w height=pageH scale=(zoomFor(t.private ? privateZooms : siteZooms, zoomSite(t.url)) / 100) transform-origin="0% 0%" border="none" display=(android or t.id == current ? "flex" : "none") z-index=(t.id == current ? 2 : 0) pointer-events=(t.id == current ? "auto" : "none") inert=(t.id != current or pageCovered) aria-hidden=(t.id != current or pageCovered)
               apple.allowsBackForwardNavigationGestures=true
               data-desktop=(t.desktopSite ? "true" : "false")
               load=pageLoaded(t.id) navigate=started(t.id) currententrychange=moved(t.id) navigatesuccess=arrived(t.id) navigateerror=loadFailed(t.id) capture=captured(t.id) newwindow=asked

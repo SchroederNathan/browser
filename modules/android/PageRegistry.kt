@@ -26,6 +26,7 @@ internal class PageState {
     var defaultUserAgent: String? = null
     var desktopMode: Boolean = false
     var active: Boolean? = null
+    var covered: Boolean? = null
     var topDp: Float = Float.NaN
     var homeDp: Float = Float.NaN
     var barDp: Float = Float.NaN
@@ -176,12 +177,22 @@ internal object PageRegistry {
         }
 
         val isActive = element.data("active") != "false"
-        if (state.active != isActive) {
+        val isCovered = element.data("covered") == "true"
+        val activeChanged = state.active != isActive
+        if (element.isNew || activeChanged || state.covered != isCovered) {
             state.active = isActive
-            if (isActive) {
+            state.covered = isCovered
+            if (activeChanged && isActive) {
                 if (web.visibility != View.VISIBLE) web.visibility = View.VISIBLE
                 web.post { web.invalidate() }
             }
+            val interactive = isActive && !isCovered
+            web.importantForAccessibility =
+                if (interactive) View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            web.isFocusable = interactive
+            web.isFocusableInTouchMode = interactive
+            if (!interactive && web.hasFocus()) web.clearFocus()
         }
 
         val top = element.data("top")?.toFloatOrNull() ?: 0f
