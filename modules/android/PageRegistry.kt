@@ -25,6 +25,7 @@ import kotlin.math.roundToInt
 internal class PageState {
     var defaultUserAgent: String? = null
     var desktopMode: Boolean = false
+    var active: Boolean? = null
     var topDp: Float = Float.NaN
     var homeDp: Float = Float.NaN
     var barDp: Float = Float.NaN
@@ -57,7 +58,7 @@ internal object PageRegistry {
         val existing = byFrame[frameId]?.get()
         if (existing != null && existing.parent != null) return existing
         val activity = lastActivity?.get() ?: return existing
-        return bind(activity, frameId)
+        return bind(activity, frameId, null, null, null)
     }
 
     fun sync(activity: Activity?, element: ExactElement) {
@@ -65,11 +66,15 @@ internal object PageRegistry {
         val act = activity ?: lastActivity?.get() ?: return
         val frameId = element.id
         if (frameId.isEmpty()) return
-        val web = bind(act, frameId)
+        val expectedUrl = element.data("url")
+        val expectedSrc = element.data("src")
+        val isActive = element.data("active")?.let { it == "true" }
+        val web = bind(act, frameId, expectedUrl, expectedSrc, isActive)
         if (web == null) {
             act.window?.decorView?.post {
                 if (element.isLive) {
-                    bind(act, frameId)?.let { apply(it, element) }
+                    bind(act, frameId, element.data("url"), element.data("src"), element.data("active")?.let { it == "true" })
+                        ?.let { apply(it, element) }
                 }
             }
             return
@@ -80,11 +85,27 @@ internal object PageRegistry {
     fun ended(element: ExactElement) {
         val removed = byFrame.remove(element.id)?.get()
         if (removed != null) {
+            if (removed.tag == element.id) removed.tag = null
             states.remove(removed)?.let { cancelPendingFind(it) }
         }
     }
 
-    private fun bind(activity: Activity, frameId: String): WebView? {
+    private fun normalizeUrl(raw: String?): String =
+        (raw ?: "").trim().trimEnd('/')
+
+    private fun urlMatches(web: WebView, expected: String?): Boolean {
+        val want = normalizeUrl(expected)
+        if (want.isEmpty()) return false
+        return normalizeUrl(web.url) == want || normalizeUrl(web.originalUrl) == want
+    }
+
+    private fun bind(
+        activity: Activity,
+        frameId: String,
+        expectedUrl: String?,
+        expectedSrc: String?,
+        isActive: Boolean?,
+    ): WebView? {
         val existing = byFrame[frameId]?.get()
         if (existing != null && existing.parent != null) return existing
         val natives = findNatives(activity.window?.decorView) ?: return null
@@ -97,17 +118,31 @@ internal object PageRegistry {
         }
         for (k in deadKeys) byFrame.remove(k)
 
-        var chosen: WebView? = null
+        val candidates = ArrayList<WebView>()
         for (i in 0 until natives.childCount) {
             val child = natives.getChildAt(i)
-            if (child is WebView && child !in claimed) {
-                chosen = child
-                break
+            if (child is WebView) {
+                if (child.tag == frameId) {
+                    byFrame[frameId] = WeakReference(child)
+                    return child
+                }
+                if (child !in claimed) candidates.add(child)
             }
         }
-        if (chosen != null) {
-            byFrame[frameId] = WeakReference(chosen)
-        }
+        if (candidates.isEmpty()) return null
+
+        val chosen =
+            candidates.firstOrNull { urlMatches(it, expectedUrl) }
+                ?: candidates.firstOrNull { urlMatches(it, expectedSrc) }
+                ?: when (isActive) {
+                    true -> candidates.firstOrNull { it.translationX >= -10f }
+                    false -> candidates.firstOrNull { it.translationX < -10f }
+                    null -> null
+                }
+                ?: candidates.first()
+
+        chosen.tag = frameId
+        byFrame[frameId] = WeakReference(chosen)
         return chosen
     }
 
@@ -140,6 +175,20 @@ internal object PageRegistry {
             web.reload()
         }
 
+        val isActive = element.data("active") != "false"
+        if (state.active != isActive) {
+            state.active = isActive
+            if (isActive) {
+                if (web.visibility != View.VISIBLE) web.visibility = View.VISIBLE
+                web.onResume()
+                web.postInvalidateOnAnimation()
+                (web.parent as? View)?.postInvalidateOnAnimation()
+            } else {
+                if (web.visibility != View.INVISIBLE) web.visibility = View.INVISIBLE
+                web.onPause()
+            }
+        }
+
         val top = element.data("top")?.toFloatOrNull() ?: 0f
         val home = element.data("home")?.toFloatOrNull() ?: 0f
         val bar = element.data("bar")?.toFloatOrNull() ?: 0f
@@ -168,6 +217,8 @@ internal object PageRegistry {
         val state = stateOf(web)
         val bar = if (state.barDp.isFinite()) state.barDp else 0f
         injectInsets(web, bar)
+        web.postInvalidateOnAnimation()
+        (web.parent as? View)?.postInvalidateOnAnimation()
         return JSONObject()
             .put("ok", true)
             .put("url", web.url ?: "")

@@ -119,11 +119,14 @@
     ]
   },
   "data": [
+    "active",
     "bar",
     "desktop",
     "find",
     "home",
     "overview",
-    "top"
+    "src",
+    "top",
+    "url"
   ]
 }
