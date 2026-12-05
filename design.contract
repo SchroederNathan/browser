@@ -203,27 +203,27 @@ keyframes rise-in
 // rises 8 points as it fades in, and leaves at once. Finishes before `focusField` brings up the
 // keyboard. What is below the row also changes when the page menu becomes the search sheet.
 // `SheetShell` holds both and fades them out with the sheet.
+// Exit animation helpers: Exact's Android painted host refuses `-exact-exit-animation` (LLP 1063),
+// so Android returns `"none"` while iOS and Web keep their exit fades verbatim.
+fn sheetExit(android: bool): string = android ? "none" : "fade-out 120ms ease-out both"
+fn summaryStatusExit(android: bool): string = android ? "none" : "fade-out 150ms ease-out both"
+
 style SheetContent
   animation="rise-in 210ms 20ms cubic-bezier(0.22, 1, 0.36, 1) both"
-  -exact-exit-animation="fade-out 120ms ease-out both"
 
 style SheetShell
-  -exact-exit-animation="fade-out 120ms ease-out both"
 
 style Fade
   animation="fade-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both"
-  -exact-exit-animation="fade-out 120ms ease-out both"
 
 // The search field's text. When editing the current address it waits for the pill's address to
 // arrive and crossfades in cleanly before focus; when opening a blank new tab it appears right
 // with the sheet content.
 style FieldText
   animation="fade-in 110ms 120ms cubic-bezier(0.22, 1, 0.36, 1) both"
-  -exact-exit-animation="fade-out 120ms ease-out both"
 
 style FieldTextBlank
   animation="fade-in 150ms 30ms cubic-bezier(0.22, 1, 0.36, 1) both"
-  -exact-exit-animation="fade-out 120ms ease-out both"
 
 // The top row of a sheet: its pill background and its focus ring overlay. The ring fades via
 // opacity on a border-box overlay rather than transitioning an inset box-shadow, avoiding an
@@ -344,7 +344,7 @@ style GridExiting
   transition="opacity 80ms ease-out 180ms"
 
 fn gridEnter(still: bool, pinch: bool): string = still and not pinch ? "fade-in 120ms ease-out both" : "none"
-fn gridExit(still: bool, pinch: bool): string = pinch ? "none" : still ? "fade-out 120ms ease-out both" : "none"
+fn gridExit(still: bool, pinch: bool, android: bool): string = pinch or android ? "none" : still ? "fade-out 120ms ease-out both" : "none"
 
 style GridItem
   -exact-layout-transition="-exact-spring(420, 41, 1)"
@@ -597,7 +597,6 @@ style Skeleton
   height="100%"
   overflow="clip"
   background-color="color.surface-raised"
-  -exact-exit-animation="fade-out 220ms ease-out both"
 
 style SkeletonShine
   position="absolute"

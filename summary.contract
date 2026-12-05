@@ -3,7 +3,7 @@
 // inline runs that glides in once on arrival. @ref LLP 0003
 use Icon from "./icons.contract"
 use Favicon, hostOf, faviconOf from "./address.contract"
-use Bare, TypeXs, TypeBase, Group, segBlockEnter, pictureMotion, Skeleton, SkeletonShine, SkeletonStill, fade-out, fade-in, StatusSlot, statusShift, statusMotion, StatusDetailSlotBox, statusDetailShift, statusDetailMotion from "./design.contract"
+use Bare, TypeXs, TypeBase, Group, segBlockEnter, pictureMotion, Skeleton, SkeletonShine, SkeletonStill, summaryStatusExit, fade-out, fade-in, StatusSlot, statusShift, statusMotion, StatusDetailSlotBox, statusDetailShift, statusDetailMotion from "./design.contract"
 
 // One style-coalesced inline run inside a block's paragraph.
 shape SummarySeg
@@ -264,7 +264,7 @@ component SummarySheet
         SummaryNotice(symbol="symbol:sparkles", title=noticeTitle(error, reason, android), message=noticeMessage(error, reason, android), action=(error == "unavailable" ? "" : "Try Again"), press=retry)
       else
         if body.length == 0
-          box -exact-exit-animation="fade-out 150ms ease-out both"
+          box -exact-exit-animation=summaryStatusExit(android)
             SummaryStatus(step=step, trying=trying, asking=asking, hasTokens=hasTokens, links=pageLinks, images=pageImages, still=still, android=android)
         else
           column gap="space-4" aria-busy=(phase == "writing") testId="summary-body"

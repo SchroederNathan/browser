@@ -10,7 +10,7 @@ use BinCard, CloseAllAlert from "./close-all.contract"
 use SummarySheet, SummaryPage, SummaryStart, SummaryDoc, SummaryDone from "./summary.contract"
 use clearSiteData, ClearedSiteData from "@exact/browser"
 use languageModelAvailability, languageModelResponse, LanguageModelAvailability, LanguageModelResponse from "@exact/language-model"
-use Fly, SheetContent, SheetShell, BarSurface, chromeSpring, SheetPull, LoadBar, PictureIn, PictureOut, BarFill, AddressHere, AddressAway, AddressPresent, AddressDismiss, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, GridShown, GridExiting, gridEnter, gridExit, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare, summaryFaviconAnim from "./design.contract"
+use Fly, SheetContent, SheetShell, sheetExit, BarSurface, chromeSpring, SheetPull, LoadBar, PictureIn, PictureOut, BarFill, AddressHere, AddressAway, AddressPresent, AddressDismiss, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, GridShown, GridExiting, gridEnter, gridExit, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare, summaryFaviconAnim from "./design.contract"
 
 font "Inter"
   100 900 = "assets/fonts/InterVariable.ttf"
@@ -1026,7 +1026,7 @@ component ExactBrowser
         box position="absolute" left=0 top=0 width=w height=h background-color="color.surface"
 
       if inTabs or pinching or flight == "up"
-        column class=(flight == "up" ? GridExiting : GridShown) position="absolute" left=0 top=0 width=w height=h background-color="color.surface" color-scheme="light" timeline-scope="--pager" inert=(asking or flight == "up") animation=gridEnter(viewport.prefersReducedMotion, pinching) pointer-events=(pinching or flight == "up" ? "none" : "auto") -exact-exit-animation=gridExit(viewport.prefersReducedMotion, pinching) testId="grid"
+        column class=(flight == "up" ? GridExiting : GridShown) position="absolute" left=0 top=0 width=w height=h background-color="color.surface" color-scheme="light" timeline-scope="--pager" inert=(asking or flight == "up") animation=gridEnter(viewport.prefersReducedMotion, pinching) pointer-events=(pinching or flight == "up" ? "none" : "auto") -exact-exit-animation=gridExit(viewport.prefersReducedMotion, pinching, android) testId="grid"
           // Private tabs and regular tabs are two pages: a swipe, or a press on the control,
           // goes between them. @ref LLP 0001#tab-pager
           scroll id="pager" position="absolute" left=0 top=0 width=w height=h display="flex" flex-direction="row" overflow-x="scroll" overflow-y="hidden" scroll-snap-type="x mandatory" scrollbar-width="none" scroll-timeline="--pager x" scrollLeft=(pagerRestPrivate ? 0 : w) scroll=paged testId="pager"
@@ -1094,7 +1094,7 @@ component ExactBrowser
             // 44-point bottom overhang so refracted content overflows through the bottom safe area.
             // It scrolls where the sheet shows all of itself and cannot grow.
             // @ref LLP 0001#sheet-height @ref LLP 0003#glass
-            column class=SheetShell position="absolute" left=sheetInsetLeft top=0 width=contentW height=(sheet == "search" and not sheetTall ? shown - keyboard : sheet == "summary" and not keyboardUp ? shown - viewport.keyboardHeight + 44 : shown - viewport.keyboardHeight) gap=(sheet == "search" ? 14 : 18)
+            column class=SheetShell -exact-exit-animation=sheetExit(android) position="absolute" left=sheetInsetLeft top=0 width=contentW height=(sheet == "search" and not sheetTall ? shown - keyboard : sheet == "summary" and not keyboardUp ? shown - viewport.keyboardHeight + 44 : shown - viewport.keyboardHeight) gap=(sheet == "search" ? 14 : 18)
               // Kept as child 0 so SheetField keeps its node identity across menu, search and
               // summary transitions. In summary mode the wgpu optical surface spans the full
               // sheet (including its 44-point bottom overhang past the screen edge) behind the
@@ -1105,13 +1105,13 @@ component ExactBrowser
                   canvas surface=summaryGlass(summaryRun, (summaryPhase == "writing" ? 1 : 0), glassBand, (viewport.prefersReducedMotion ? 1 : 0), 92) width="100%" height="100%" testId="summary-glass"
                     scroll width="100%" height="100%" box-sizing="border-box" scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-top=86 padding-left="space-4" padding-right="space-4" padding-bottom=(viewport.safeAreaBottom + 160) testId="sheet-scroll"
                       SummarySheet(phase=summaryPhase, step=summaryStep, trying=summaryTry, asking=pending(begun), hasTokens=(replyText != ""), error=summaryError, reason=summaryReason, title=summaryTitle, url=summaryFor, icons=icons, lead=(match pageText { case some(p) => (pageShown ? p.lead : ""), case none => "" }), leadAlt=(match pageText { case some(p) => p.leadAlt, case none => "" }), leadRatio=(match pageText { case some(p) => p.leadRatio, case none => 1.9 }), pageLinks=(match pageText { case some(p) => (pageShown ? p.links : 0), case none => 0 }), pageImages=(match pageText { case some(p) => (pageShown ? p.images : 0), case none => 0 }), blocks=summaryBlocks, reopened=summaryReopened, width=(contentW - 32), still=viewport.prefersReducedMotion, android=android, open=openSummaryLink, retry=beginSummary)
-              column class=SheetContent flex-shrink=0 padding-top="space-4" padding-left="space-4" padding-right="space-4" pan=pullSheet panrelease=dropSheet touch-action="none"
-                SheetField(mode=sheet, busy=summaryBusy, leaveSummary=leaveSummary, stopSummary=stopSummary, redoSummary=beginSummary, composing=composing, draft=draft, canGoBack=(match active { case some(t) => t.canGoBack, case none => false }), canGoForward=(match active { case some(t) => t.canGoForward, case none => false }), edit=edit, submit=submit, fill=fill, goBack=goBack, goForward=goForward, copyLink=copyLink, reloadPage=reloadPage, editAddress=editAddress)
+              column class=SheetContent -exact-exit-animation=sheetExit(android) flex-shrink=0 padding-top="space-4" padding-left="space-4" padding-right="space-4" pan=pullSheet panrelease=dropSheet touch-action="none"
+                SheetField(mode=sheet, busy=summaryBusy, android=android, leaveSummary=leaveSummary, stopSummary=stopSummary, redoSummary=beginSummary, composing=composing, draft=draft, canGoBack=(match active { case some(t) => t.canGoBack, case none => false }), canGoForward=(match active { case some(t) => t.canGoForward, case none => false }), edit=edit, submit=submit, fill=fill, goBack=goBack, goForward=goForward, copyLink=copyLink, reloadPage=reloadPage, editAddress=editAddress)
               if sheet == "search"
-                scroll class=SheetContent flex=1 min-height=0 scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-left="space-4" padding-right="space-4" padding-bottom=(not sheetTall or keyboardUp ? 16 : viewport.safeAreaBottom + 16) testId="sheet-scroll"
+                scroll class=SheetContent -exact-exit-animation=sheetExit(android) flex=1 min-height=0 scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-left="space-4" padding-right="space-4" padding-bottom=(not sheetTall or keyboardUp ? 16 : viewport.safeAreaBottom + 16) testId="sheet-scroll"
                   SearchSheet(recents=recents, icons=icons, pick=pick, fill=fill)
               else if sheet == "menu"
-                scroll class=SheetContent flex=1 min-height=0 scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-left="space-4" padding-right="space-4" padding-bottom=(viewport.safeAreaBottom + 16) testId="sheet-scroll"
+                scroll class=SheetContent -exact-exit-animation=sheetExit(android) flex=1 min-height=0 scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-left="space-4" padding-right="space-4" padding-bottom=(viewport.safeAreaBottom + 16) testId="sheet-scroll"
                   MenuSheet(closeTab=closeCurrent, sharePage=sharePage, canFind=((page.platform == "ios" or android) and current != ""), findOnPage=findOnPage, canRequestDesktop=(page.platform == "ios" or android), desktopSite=(match active { case some(t) => t.desktopSite, case none => false }), toggleDesktopSite=toggleDesktopSite, later=later, summarize=summarize, percent=percent, site=site, setZoom=setZoom, settings=menuSettings, toggleSettings=toggleMenuSettings)
                 // Quietly prewarm the wgpu device, summaryGlass pipelines, and Shadow/CARenderer
                 // AFTER the page menu finishes opening (`menuWarmed` at 420 ms), so neither

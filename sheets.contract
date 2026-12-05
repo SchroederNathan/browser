@@ -3,7 +3,7 @@
 // @ref LLP 0001#sheets
 use Icon from "./icons.contract"
 use Favicon, hostOf, initial, isAddress, shortAddress, faviconOf from "./address.contract"
-use TypeBase, TypeXs, Group, Bare, FieldText, FieldTextBlank, PictureIn, PictureOut, FieldSurface, FieldRingIn, FieldRingOut, LeadingIn, LeadingOut, LeadingGlyphIn, LeadingGlyphOut, TrailingIn, TrailingOut, TrailingGlyphIn, TrailingGlyphOut, BarSurface, FindBarIn, FindBarOut, FindBarStillIn, FindBarStillOut from "./design.contract"
+use TypeBase, TypeXs, Group, Bare, FieldText, FieldTextBlank, sheetExit, PictureIn, PictureOut, FieldSurface, FieldRingIn, FieldRingOut, LeadingIn, LeadingOut, LeadingGlyphIn, LeadingGlyphOut, TrailingIn, TrailingOut, TrailingGlyphIn, TrailingGlyphOut, BarSurface, FindBarIn, FindBarOut, FindBarStillIn, FindBarStillOut from "./design.contract"
 
 // The top row of both sheets. It is one row through both, so a press on the address in the page
 // menu turns the menu into the search sheet without a cut: Back and Forward leave to the leading
@@ -16,6 +16,7 @@ component SheetField
     mode: string
     // The model is at work on the summary.
     busy: bool
+    android: bool
     leaveSummary: action
     stopSummary: action
     redoSummary: action
@@ -45,7 +46,7 @@ component SheetField
           box class=(paging ? LeadingGlyphIn : LeadingGlyphOut)
             Icon(symbol="symbol:forward-chevron", size=17, color=(canGoForward ? "color.text" : "color.text-disabled"), weight=600)
       if editing
-        row class=(composing ? FieldTextBlank : FieldText) position="absolute" left=18 right=50 top=0 height=52 align-items="center"
+        row class=(composing ? FieldTextBlank : FieldText) -exact-exit-animation=sheetExit(android) position="absolute" left=18 right=50 top=0 height=52 align-items="center"
           input id="address" value=draft input=edit submit=submit
             placeholder="Search or enter address" aria-label="Search or enter address" testId="address"
             flex=1 min-width=0 height=52 border="none" background-color="transparent" color="color.text" caret-color="color.accent"
