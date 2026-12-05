@@ -752,6 +752,60 @@ unfolded, and the control was 4 points from the top edge there. The vertical bar
 
 *Agent decision.* The 16-point value is a judgment. It is the design system's `space-4`.
 
+## Android
+
+Android builds share the same Contract views, Forma tokens, and motion curves as iOS while adapting
+to Android's window insets, WebView lifecycle, system Back navigation, and painted surface host.
+
+- **Frosted surfaces and colour gamut:** Exact's painted host rejects out-of-sRGB `color(display-p3 ...)`
+  values, so `red-600` is declared as sRGB `#e7000b` (4.77:1 with white on the Close All button).
+  Because Android renders `backgroundMaterial="glass"` through `host/painted` rather than Apple's
+  `UIGlassEffect`, Android uses translucent frosted tokens (`glass.bar-android` and
+  `glass.sheet-android`) with subtle hairline borders and drop shadows so the bar and sheets remain
+  legible over both light and dark pages.
+- **System bars and safe areas:** The design system is light-only (`scheme=fixed`), so Android sets
+  `status-bar-style="dark-content"` and `navigation-bar-style="dark-content"` to keep status and
+  3-button navigation icons legible even when Android System Dark Mode is active. The bottom bar
+  clears gesture and 3-button navigation bars with `barBottom = max(viewport.safeAreaBottom + 8, 24)`.
+  Android WebViews sit below the status bar (`pageTop = viewport.safeAreaTop`, `pageH = h - pageTop`),
+  and tab flight and pinch transforms align to `(pageTop, pageH)` so cards land without vertical offset.
+- **Tab preservation and accessibility isolation:** On Android, `display="none"` destroys hosted
+  WebViews and `View.INVISIBLE` / `onPause()` blanks Exact `Natives` `RenderNode` snapshots. All
+  mounted tabs therefore stay `display="flex"` while inactive tabs shift offscreen
+  (`left = 0 - w - 200`) behind an opaque `color.background` shield. `PageRegistry.bind` stamps
+  `web.tag = frameId` and falls back to URL and active-translation matching so tabs never swap across
+  Android configuration changes (rotation, Dark Mode, nav-mode switches). When covered by a sheet,
+  the Tab Grid, or Close All Alert (`pageCovered`), `app.contract` sets `inert`, `aria-hidden`, and
+  `data-covered="true"`, and `PageRegistry.kt` sets `IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS`,
+  disables focusability, and clears stray WebView focus so TalkBack and keyboard focus stay trapped
+  in the active surface.
+- **WebView capability fallback:** `partition` is gated on `page.iframePartition`. Devices with
+  WebView multi-profile and `NAVIGATION_LISTENER` support use `persist:browser` and `persist:private`
+  (clearing `persist:private` via `@exact/browser` `clearSiteData` when the last private tab closes).
+  Older WebViews (such as API 36 emulator WebView 133) omit `partition` and sync URL, title, history
+  flags, and load completion through `load=pageLoaded(t.id)` -> `PageRegistry.pageLoaded`.
+- **Android hatches and modules (`modules/android/`):**
+  - *Find on Page:* `sheets.contract` renders a floating glass `FindBar` (always mounted with
+    `FindBarIn`/`FindBarOut` opacity and translate transitions so exit animations play without
+    `-exact-exit-animation`), wired through `Module.kt` to `WebView.findAllAsync`, `findNext`, and
+    `clearMatches`.
+  - *Request Desktop Site:* `PageRegistry.kt` rewrites the WebView User-Agent to an `X11; Linux x86_64`
+    desktop string (stripping `Mobile` and `; wv`), enables `useWideViewPort` and `loadWithOverviewMode`,
+    and reloads the current page.
+  - *Tab screenshots:* `PageRegistry.captureTab` renders the WebView into a scaled `Bitmap`, writes the
+    PNG off the UI thread into `app:/cache`, and invalidates the WebView. Under `exact test`
+    (`context.agent == true`), it returns `{ ok: false }` so the grid transition stays synchronous.
+  - *Pinch to tabs:* `PinchHatch.kt` attaches an `OnTouchListener` on the active WebView to drive the
+    two-finger inward pinch directly into the Tab Grid (`pinch-stage` / `pinch-face` / `pinch-target`).
+- **System Back:** `main` binds `navigationBack="android-back"` to a hidden action button mounted
+  whenever `canHandleBack` is true. `handleAndroidBack` unwinds Close All -> FindBar -> Summary ->
+  Site Settings -> open sheet -> Tab Grid -> WebView history, yielding back to Android when nothing
+  remains to pop.
+- **Sheet scrolling vs. pull-to-dismiss:** When an Android sheet is expanded or non-expandable,
+  `bar-middle-surface` sets `touch-action="pan-y"` so `sheet-scroll` scrolls natively without `pan`
+  stealing drags, while the top `SheetField` wrapper keeps `pan=pullSheet` + `touch-action="none"`
+  for pull-to-collapse and pull-to-dismiss.
+
 ## Not done
 
 `TODO.md` lists the controls that do nothing yet and the behavior that is missing.

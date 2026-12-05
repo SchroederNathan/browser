@@ -14,9 +14,9 @@ maintainer has ratified an agent decision.
 ## Summary
 
 Summarize in the page menu writes a summary of the current page. The device's own language model
-writes it, so the page's text does not leave the device. The first model is Apple Intelligence. The
-summary is Markdown. It comes into the sheet word by word while the model writes, with pictures and
-links of the page.
+writes it, so the page's text does not leave the device: Apple Intelligence on iOS and Gemini Nano
+on Android (`@exact/language-model`). The summary is Markdown. It comes into the sheet word by word
+while the model writes, with pictures and links of the page.
 
 ## Requirements
 
@@ -49,7 +49,9 @@ These come from the request. `[confirmed]` Nathan Schroeder, 2026-11-29.
 and `refused` when there is none.
 
 The app needs the grant `browser.automation` to read a page. The script runs in a world of its own
-(`sandbox: 'summary'`), so the page's scripts do not see it.
+(`sandbox: 'summary'`), so the page's scripts do not see it. On Android WebViews that do not support
+isolated JavaScript worlds, `readSummaryPage` in `app.ts` retries the same extraction script in the
+default world as a fallback.
 
 ### What the script reads
 
@@ -133,13 +135,13 @@ is done. The two pictures trade places as the bar's pictures do. `[confirmed]` N
 
 ### When there is no summary
 
-The sheet shows a message in the summary's place (`SummaryNotice`):
+The sheet shows a message in the summary's place (`SummaryNotice`), tailored to the host platform:
 
 | Case | Message |
 | --- | --- |
-| Apple Intelligence is off | "Turn on Apple Intelligence in Settings." |
-| The model is not ready | "The device is still preparing its model." |
-| The device or the system has no model | "Summaries are not available" |
+| Model disabled (iOS / Android) | "Turn on Apple Intelligence in Settings." (iOS) / "Turn on on-device AI in Android settings to summarize pages." (Android) |
+| The model is not ready | "The device is still preparing its model." (iOS) / "Downloading Gemini Nano on this device…" (Android) |
+| The device or the system has no model | "Summaries are not available" (naming Apple Intelligence on iOS or Gemini Nano / AICore on Android) |
 | The page has less than 200 characters of text | "Not enough to summarize" |
 | The page cannot be read | "This page cannot be read" |
 | The model stopped or declined | "The summary stopped", with Try Again |
@@ -188,10 +190,21 @@ top, and a text that moves under the eye is hard to read.
 
 `gpu/` (`exact-browser-gpu`, `gpu/src/lib.rs` and `gpu/src/summary_glass.wgsl`) is a Rust/wgpu
 `exact_gpu::Surface` (`summaryGlass`) using `ChildrenMode::Composite { previous: false }`. Exact
-runs it on wgpu/Metal natively (zero-copy `CARenderer` → `MTLTexture` capture of the live `scroll`
-and `SummarySheet` subtree, while keeping touches, scrolling, links, and accessibility active on
-the overlay). On Web, where DOM children are not captured to a texture, `summaryGlass` stays
-transparent so the DOM children render normally.
+runs it natively on Metal (iOS, zero-copy `CARenderer` → `MTLTexture`) and Vulkan (Android,
+`RenderNode` → `HardwareBuffer` texture capture), while keeping touches, scrolling, links, and
+accessibility active on the overlay. On Web, where DOM children are not captured to a texture,
+`summaryGlass` stays transparent so the DOM children render normally.
+
+- **Android Vulkan and fractional DPR parity:** `gpu/src/summary_glass.wgsl` converts premultiplied
+  sRGB channels with `srgb_to_linear_ch(p)` directly (matching Exact's `ColorTarget::fragment`
+  convention so `*Srgb` Vulkan surfaces never develop bright anti-aliased halos) and clamps
+  negative bases in `safe_pow` for Adreno Vulkan drivers. `gpu/src/lib.rs` normalizes the pyramid
+  divisor (`base_div = dpr.round().clamp(2.0, 4.0)`) and blur tap spreads by `dpr / base_div` so
+  optical bokeh matches iOS across Android fractional and high densities (`2.625×`, `3.5×`, `4.0×`).
+  On Android, the `menuWarmed` prewarm canvas uses `opacity=0.004` (because Android's painter skips
+  `opacity=0` surfaces as unpainted), `SummaryStatus` uses `-exact-symbol-effect="pulse"` (since
+  `"breathe"` is static on Android), and `SummaryPicture` fades its skeleton out via opacity rather
+  than relying on `-exact-exit-animation`.
 
 - **Blur pyramid:** Whenever `frame.children_generation` advances or the canvas resizes, six
   separable 9-tap Gaussian passes (5 linear-filtered taps each) build a 3-level blur pyramid
