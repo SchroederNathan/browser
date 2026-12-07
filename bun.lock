@@ -5,6 +5,7 @@
     "": {
       "name": "exact-browser",
       "dependencies": {
+        "@exact/browser": "file:.exact/checkout/packages/browser",
         "@exact/browser-automation": "file:.exact/checkout/packages/browser-automation",
         "@exact/language-model": "file:.exact/checkout/packages/language-model",
       },
@@ -56,6 +57,8 @@
     "@babel/types": ["@babel/types@7.29.15", "", { "dependencies": { "@babel/helper-string-parser": "^7.29.15", "@babel/helper-validator-identifier": "^7.29.7" } }, "sha512-/XKpKDakL//LZ66bq1XsZOswuqeI5MZqPLDu18o3XdkU1fNJ7bdPtzgnc4ZNS+bBGHV0FJG8jjb8SwcC3nNVQQ=="],
 
     "@cspotcode/source-map-support": ["@cspotcode/source-map-support@0.8.1", "", { "dependencies": { "@jridgewell/trace-mapping": "0.3.9" } }, "sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw=="],
+
+    "@exact/browser": ["@exact/browser@file:.exact/checkout/packages/browser", {}],
 
     "@exact/browser-automation": ["@exact/browser-automation@file:.exact/checkout/packages/browser-automation", {}],
 

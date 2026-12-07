@@ -1,7 +1,7 @@
 // The data module: a page's summary, written by the device's own language model.
 // The page's text goes to the model on this device and nowhere else. @ref LLP 0003
 import type { Answer, Result, Sources } from './app.contract.d.ts';
-import { evaluate } from '@exact/browser-automation';
+import { addPreloadScript, evaluate } from '@exact/browser-automation';
 import {
   abortLanguageModelResponse, createLanguageModel, destroyLanguageModel, measureContextUsage, promptStreaming,
 } from '@exact/language-model';
@@ -59,7 +59,21 @@ const sources: Sources = {
       const { result } = await evaluate({ id: frame, sandbox: 'summary', expression: READ_PAGE, awaitPromise: false });
       page = result as unknown as PageContent;
     } catch (e) {
-      return unread('unreadable', code(e) || message(e));
+      if (code(e) === 'InvalidStateError') {
+        // Android WebView registers named execution worlds from the next document start; register
+        // 'summary' for future navigations and read the initial document directly.
+        try {
+          await addPreloadScript({ id: frame, sandbox: 'summary', functionDeclaration: '() => {}' });
+        } catch { /* ignore if unsupported */ }
+        try {
+          const { result } = await evaluate({ id: frame, expression: READ_PAGE, awaitPromise: false });
+          page = result as unknown as PageContent;
+        } catch (fallbackErr) {
+          return unread('unreadable', code(fallbackErr) || message(fallbackErr));
+        }
+      } else {
+        return unread('unreadable', code(e) || message(e));
+      }
     }
     if (!page || typeof page.head !== 'string' || page.head.length + page.tail.length < 200) return unread('empty');
     read = { frame, page };
@@ -119,6 +133,82 @@ const sources: Sources = {
   stopSummary: async ([job]) => {
     if (job) try { await abortLanguageModelResponse({ response: job }); } catch { /* it has ended */ }
     return { ok: true };
+  },
+  captureAndroidTab: async ([frameId, path], _store, _storage, native) => {
+    if (!native) return { ok: false, path: '' };
+    try {
+      const res = await native.later({ op: 'captureTab', frameId, path }) as { ok?: boolean; path?: string };
+      return { ok: Boolean(res?.ok), path: res?.path ?? '' };
+    } catch {
+      return { ok: false, path: '' };
+    }
+  },
+  androidFind: async ([frameId, query], _store, _storage, native) => {
+    if (!native) return { active: 0, total: 0, query };
+    try {
+      const res = await native.later({ op: 'find', frameId, query }) as { active?: number; total?: number; query?: string };
+      return { active: Number(res?.active ?? 0), total: Number(res?.total ?? 0), query: String(res?.query ?? '') };
+    } catch {
+      return { active: 0, total: 0, query };
+    }
+  },
+  androidFindStep: async ([frameId, forward], _store, _storage, native) => {
+    if (!native) return { active: 0, total: 0, query: '' };
+    try {
+      const res = await native.later({ op: 'findNext', frameId, forward }) as { active?: number; total?: number; query?: string };
+      return { active: Number(res?.active ?? 0), total: Number(res?.total ?? 0), query: String(res?.query ?? '') };
+    } catch {
+      return { active: 0, total: 0, query: '' };
+    }
+  },
+  androidFindClear: async ([frameId], _store, _storage, native) => {
+    if (!native) return { ok: true };
+    try {
+      await native.later({ op: 'findClear', frameId });
+    } catch { /* ignore */ }
+    return { ok: true };
+  },
+  androidReload: async ([frameId], _store, _storage, native) => {
+    if (!native) return { ok: false };
+    try {
+      const res = await native.later({ op: 'reload', frameId }) as { ok?: boolean };
+      return { ok: Boolean(res?.ok) };
+    } catch {
+      return { ok: false };
+    }
+  },
+  androidHistory: async ([frameId, delta], _store, _storage, native) => {
+    if (!native) return { ok: false };
+    try {
+      const res = await native.later({ op: 'history', frameId, delta }) as { ok?: boolean };
+      return { ok: Boolean(res?.ok) };
+    } catch {
+      return { ok: false };
+    }
+  },
+  androidSyncInsets: async ([frameId], _store, _storage, native) => {
+    if (!native) return { ok: true };
+    try {
+      await native.later({ op: 'syncInsets', frameId });
+    } catch { /* ignore */ }
+    return { ok: true };
+  },
+  androidPageLoaded: async ([frameId], _store, _storage, native) => {
+    if (!native) return { ok: false, url: '', title: '', canGoBack: false, canGoForward: false };
+    try {
+      const res = await native.later({ op: 'pageLoaded', frameId }) as {
+        ok?: boolean; url?: string; title?: string; canGoBack?: boolean; canGoForward?: boolean;
+      };
+      return {
+        ok: Boolean(res?.ok),
+        url: String(res?.url ?? ''),
+        title: String(res?.title ?? ''),
+        canGoBack: Boolean(res?.canGoBack),
+        canGoForward: Boolean(res?.canGoForward),
+      };
+    } catch {
+      return { ok: false, url: '', title: '', canGoBack: false, canGoForward: false };
+    }
   },
 };
 

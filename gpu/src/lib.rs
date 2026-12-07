@@ -137,6 +137,7 @@ struct Pyramid {
     src_width: u32,
     src_height: u32,
     base_div: u32,
+    dpr_bits: u32,
     levels: [BlurLevel; 3],
 }
 
@@ -221,7 +222,11 @@ impl Surface for SummaryGlass {
         };
         let next_run = number(run, "run")?;
         let next_prewarm = next_run < 0.0;
-        let next_live = if number(live, "live")? > 0.5 { 1.0 } else { 0.0 };
+        let next_live = if number(live, "live")? > 0.5 {
+            1.0
+        } else {
+            0.0
+        };
         let next_band = (number(band, "band")? as f32).max(24.0);
         let next_still = number(still, "still")? > 0.5;
         let next_top = (number(top_zone, "top_zone")? as f32).max(0.0);
@@ -326,16 +331,20 @@ impl Surface for SummaryGlass {
 
         // Advance smooth parameters on frame clock (frame-rate independent exponential decay).
         let now = frame.now_ms;
-        let dt = self.last_ms.map(|prev| (now - prev).max(0.0)).unwrap_or(0.0);
+        let dt = self
+            .last_ms
+            .map(|prev| (now - prev).max(0.0))
+            .unwrap_or(0.0);
         self.last_ms = Some(now);
 
         // If we just compiled pipelines synchronously on this frame, draw frame 0 at `enter_t = 0`
         // and anchor `start_ms` on the next display-link frame so shader compile time never eats
         // the entrance sweep! (Under seekable tests, start immediately at `now`.)
-        if has_children && self.start_ms.is_none() {
-            if !just_compiled || frame.seekable || self.primed {
-                self.start_ms = Some(now);
-            }
+        if has_children
+            && self.start_ms.is_none()
+            && (!just_compiled || frame.seekable || self.primed)
+        {
+            self.start_ms = Some(now);
         }
         self.primed = true;
 
@@ -367,18 +376,22 @@ impl Surface for SummaryGlass {
         let gpu = self.gpu.as_mut().unwrap();
         let shared = &gpu.shared;
         let dpr = frame.scale.max(1.0);
-        // On 3x Retina displays, start the blur pyramid at 1/3 resolution (point-space) instead
-        // of 1/2: identical silky point-space bokeh with 56% less blur fill-rate and VRAM.
-        let base_div = if dpr >= 2.5 { 3u32 } else { 2u32 };
+        // Scale the blur pyramid's base divisor to match display density (2x -> 1/2, 3x -> 1/3,
+        // 4x -> 1/4) and normalize tap spreads by `dpr / base_div` so fractional Android scales
+        // (such as 2.625x or 3.5x) produce identical point-space bokeh to 2x/3x Retina displays.
+        let base_div = dpr.round().clamp(2.0, 4.0) as u32;
+        let dpr_bits = dpr.to_bits();
 
-        // Rebuild pyramid render targets ONLY when dimensions or DPR divisor change. When only the
+        // Rebuild pyramid render targets ONLY when dimensions or DPR change. When only the
         // captured `children` texture view updates (`self.rebind`), reuse all 6 pyramid textures,
         // uniform buffers, and downstream blur bind groups, rebinding only level 0's input and
-        // the compose bind groups (eliminating 6 MTLTexture allocations per scroll/stream frame).
-        let need_new_pyramid = gpu
-            .pyramid
-            .as_ref()
-            .is_none_or(|p| p.src_width != w || p.src_height != h || p.base_div != base_div);
+        // the compose bind groups (eliminating 6 texture allocations per scroll/stream frame).
+        let need_new_pyramid = gpu.pyramid.as_ref().is_none_or(|p| {
+            p.src_width != w
+                || p.src_height != h
+                || p.base_div != base_div
+                || p.dpr_bits != dpr_bits
+        });
 
         if need_new_pyramid {
             let src_view = self.children.as_ref().unwrap_or(&shared.blank);
@@ -391,6 +404,7 @@ impl Surface for SummaryGlass {
                 w,
                 h,
                 base_div,
+                dpr,
             );
             gpu.compose_groups = build_compose_groups(
                 device,
@@ -440,8 +454,9 @@ impl Surface for SummaryGlass {
         // (or when entering a fresh sweep after resting on a band-scissored pyramid). Under
         // Reduce Motion `fs_compose` samples only `tex0`, so all 6 blur passes are skipped.
         let need_full_pyramid = enter_t < 1.0;
-        let need_blur =
-            has_children && !still && (self.pyramid_dirty || (need_full_pyramid && !self.pyramid_full));
+        let need_blur = has_children
+            && !still
+            && (self.pyramid_dirty || (need_full_pyramid && !self.pyramid_full));
         if need_blur {
             if let Some(pyramid) = &gpu.pyramid {
                 // Margin above the resting bottom lens (`band`) covering the 10 pt arch, 1.2 pt
@@ -453,7 +468,12 @@ impl Surface for SummaryGlass {
                         None
                     } else {
                         let top = (band_top / level.div).saturating_sub(6);
-                        (top > 0 && top < level.height).then_some((0, top, level.width, level.height - top))
+                        (top > 0 && top < level.height).then_some((
+                            0,
+                            top,
+                            level.width,
+                            level.height - top,
+                        ))
                     };
                     run_blur_pass(
                         encoder,
@@ -500,9 +520,7 @@ impl Surface for SummaryGlass {
                     depth_slice: None,
                     ops: wgpu::Operations {
                         // Fullscreen triangle overwrites every pixel with no blending.
-                        load: wgpu::LoadOp::DontCare(unsafe {
-                            wgpu::LoadOpDontCare::enabled()
-                        }),
+                        load: wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() }),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -633,14 +651,31 @@ fn build_pyramid(
     w: u32,
     h: u32,
     base_div: u32,
+    dpr: f32,
 ) -> Pyramid {
     let d0 = base_div.max(2);
     let d1 = d0 * 2;
     let d2 = d0 * 4;
+    let density_scale = (dpr / d0 as f32).clamp(0.75, 1.35);
     let dims = [
-        ((w / d0).max(1), (h / d0).max(1), d0, 1.15f32),
-        ((w / d1).max(1), (h / d1).max(1), d1, 1.35f32),
-        ((w / d2).max(1), (h / d2).max(1), d2, 1.55f32),
+        (
+            (w / d0).max(1),
+            (h / d0).max(1),
+            d0,
+            1.15f32 * density_scale,
+        ),
+        (
+            (w / d1).max(1),
+            (h / d1).max(1),
+            d1,
+            1.35f32 * density_scale,
+        ),
+        (
+            (w / d2).max(1),
+            (h / d2).max(1),
+            d2,
+            1.55f32 * density_scale,
+        ),
     ];
 
     let mut prev_w = w;
@@ -676,6 +711,7 @@ fn build_pyramid(
         src_width: w,
         src_height: h,
         base_div: d0,
+        dpr_bits: dpr.to_bits(),
         levels: [l0, l1, l2],
     }
 }
@@ -939,7 +975,10 @@ mod tests {
             headroom: 1.0,
         };
         let (_, warm_wants) = fixture::render(&gpu, &mut warm, &warm_frame).unwrap();
-        assert!(!warm_wants, "prewarm surface rests after compiling pipelines");
+        assert!(
+            !warm_wants,
+            "prewarm surface rests after compiling pipelines"
+        );
 
         let mut surface = SummaryGlass::default();
         let args = exact_gpu::json::parse_values("[1, 1, 100, 0, 92]").unwrap();
@@ -1081,7 +1120,10 @@ mod tests {
             ..base_frame
         };
         let (scroll_px, wants_scroll) = fixture::render(&gpu, &mut surface, &scroll_frame).unwrap();
-        assert!(!wants_scroll, "resting scroll frame settles after one render");
+        assert!(
+            !wants_scroll,
+            "resting scroll frame settles after one render"
+        );
         assert!(
             !surface.rebind && !surface.pyramid_dirty,
             "rebind consumed and blur pyramid refreshed in place"

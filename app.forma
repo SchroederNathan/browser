@@ -15,9 +15,10 @@ theme
   neutral-800 = #262626  scheme=fixed
   neutral-900 = #171717  scheme=fixed
   neutral-950 = #0a0a0a  scheme=fixed
-  // Tailwind's red-600, oklch(57.7% 0.245 27.3): in Display P3, where iOS draws it as vivid as the
-  // design's red. sRGB hosts draw its nearest sRGB red, #e7000b. White on it measures 4.9:1.
-  red-600 = color(display-p3 0.830 0.140 0.133)  scheme=fixed
+  // Tailwind's red-600, oklch(57.7% 0.245 27.3), as its sRGB hex so Android/sRGB hosts render
+  // the same vivid danger red instead of dropping an out-of-sRGB Display P3 literal. White on it
+  // measures 4.9:1.
+  red-600 = #e7000b  scheme=fixed
   paper-white = #ffffff  scheme=fixed
 
   // Semantic roles
@@ -52,7 +53,12 @@ theme
   // Liquid Glass tints. The design draws the sheets and controls as flat fills; on glass, each
   // fill is the glass's tint at an alpha that lets the page through.
   glass.bar = rgb(255 255 255 / 0.18)  scheme=fixed
+  // Android renders `backgroundMaterial="glass"` as a 20dp blur plus its tint with no UIGlass
+  // specular lift; these tints keep browse controls legible over both light and dark pages and
+  // keep raised `#e5e5e5` sheet cards distinct above the darkened scrim.
+  glass.bar-android = rgb(255 255 255 / 0.84)  scheme=fixed
   glass.sheet = rgb(245 245 245 / 0.78)  scheme=fixed
+  glass.sheet-android = rgb(252 252 252 / 0.96)  scheme=fixed
   glass.control = rgb(229 229 229 / 0.7)  scheme=fixed
   glass.accent = rgb(23 23 23 / 0.88)  scheme=fixed
   // The tab behind the front one in the tabs button.
@@ -94,3 +100,18 @@ theme
   bin.shadow-ambient = rgb(24 24 40 / 0.11)  scheme=fixed
   bin.shadow-soft = rgb(24 24 40 / 0.04)  scheme=fixed
   bin.shadow-clear = rgb(24 24 40 / 0)  scheme=fixed
+
+icons
+  icon.text-menu = icon(sf "text.menu", svg "icons/text-menu.svg")
+  icon.lock-fill = icon(sf "lock.fill", svg "icons/lock-fill.svg")
+  icon.lock-open-fill = icon(sf "lock.open.fill", svg "icons/lock-open-fill.svg")
+  icon.xmark-square = icon(sf "xmark.square", svg "icons/xmark-square.svg")
+  icon.xmark-circle-fill = icon(sf "xmark.circle.fill", svg "icons/xmark-circle-fill.svg")
+  icon.xmark-circle = icon(sf "xmark.circle", svg "icons/xmark-circle.svg")
+  icon.arrow-up-forward = icon(sf "arrow.up.forward", svg "icons/arrow-up-forward.svg")
+  icon.doc-text-magnifyingglass = icon(sf "doc.text.magnifyingglass", svg "icons/doc-text-magnifyingglass.svg")
+  icon.textformat-size = icon(sf "textformat.size", svg "icons/textformat-size.svg")
+  icon.desktopcomputer = icon(sf "desktopcomputer", svg "icons/desktopcomputer.svg")
+  icon.eyeglasses = icon(sf "eyeglasses", svg "icons/eyeglasses.svg")
+  icon.chevron-up = icon(sf "chevron.up", svg "icons/chevron-up.svg")
+  icon.chevron-down = icon(sf "chevron.down", svg "icons/chevron-down.svg")

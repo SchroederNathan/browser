@@ -82,6 +82,10 @@ fn hash(p: vec2f) -> f32 {
     return fract((r.x + r.y) * r.x);
 }
 
+fn safe_pow(x: f32, e: f32) -> f32 {
+    return select(0.0, pow(max(x, 1e-6), e), x > 0.0);
+}
+
 fn srgb_to_linear_ch(c: f32) -> f32 {
     if c <= 0.04045 {
         return c / 12.92;
@@ -89,15 +93,17 @@ fn srgb_to_linear_ch(c: f32) -> f32 {
     return pow((c + 0.055) / 1.055, 2.4);
 }
 
+// Convert premultiplied sRGB channels directly to linear so an `*Srgb` target's hardware
+// linear->sRGB encode writes the exact premultiplied sRGB values without bright edge halos
+// (matching Exact's ColorTarget::fragment convention).
 fn premul_srgb_to_linear(c: vec4f) -> vec4f {
-    let a = max(c.a, 1e-5);
-    let straight = clamp(c.rgb / a, vec3f(0.0), vec3f(1.0));
-    let lin = vec3f(
-        srgb_to_linear_ch(straight.r),
-        srgb_to_linear_ch(straight.g),
-        srgb_to_linear_ch(straight.b),
+    let p = clamp(c.rgb, vec3f(0.0), vec3f(1.0));
+    return vec4f(
+        srgb_to_linear_ch(p.r),
+        srgb_to_linear_ch(p.g),
+        srgb_to_linear_ch(p.b),
+        c.a,
     );
-    return vec4f(lin * c.a, c.a);
 }
 
 // Bounds-masked sample of one pyramid texture so out-of-frame pixels stay transparent.
@@ -204,12 +210,12 @@ fn fs_compose(in: VertexOut) -> @location(0) vec4f {
     // Cinematic smooth ease-out curve: controlled launch so the title, hero image, and skeleton
     // visibly glide upward through the curved refracting glass wave, then settle silkily.
     let p = clamp(u.enter_t, 0.0, 1.0);
-    let ease = smoothstep(0.0, 1.0, pow(p, 0.72));
+    let ease = smoothstep(0.0, 1.0, safe_pow(p, 0.72));
     let entering = 1.0 - ease;
 
     // Progressive row-staggered rise from out of the bottom of the sheet.
     let local_p = clamp((p * 1.32 - uv.y * 0.32) / 1.00, 0.0, 1.0);
-    let local_ease = smoothstep(0.0, 1.0, pow(local_p, 0.78));
+    let local_ease = smoothstep(0.0, 1.0, safe_pow(local_p, 0.78));
     let local_rem = 1.0 - local_ease;
     let rise_pt = local_rem * (116.0 + 96.0 * uv.y);
     let emerge_alpha = smoothstep(0.0, 0.22, local_p);
@@ -226,8 +232,8 @@ fn fs_compose(in: VertexOut) -> @location(0) vec4f {
     //   - Horizontally: quadratic-onset (`d^2.3`) symmetric radial magnification so legible text
     //     near the top of the lip stays 100% upright (zero fake italic shear!), then bows cleanly
     //     outward as progressive Gaussian blur blooms into creamy defocus.
-    let d_curve = pow(d, 1.75);
-    let d_radial = pow(d, 2.35);
+    let d_curve = safe_pow(d, 1.75);
+    let d_radial = safe_pow(d, 2.35);
 
     let curve_dy = d_curve * mix(26.0, 46.0, entering)
         + (1.0 - nx * nx) * bevel * mix(5.0, 16.0, entering);
@@ -243,8 +249,8 @@ fn fs_compose(in: VertexOut) -> @location(0) vec4f {
 
     // Continuous progressive Gaussian blur:
     // Ramps seamlessly from 0pt (razor sharp) -> 3.5pt -> 11pt -> 26pt silky bokeh defocus.
-    let lens_blur = pow(smoothstep(0.0, 0.94, d), 1.05) * 3.0;
-    let emerge_blur = pow(local_rem, 1.15) * 2.85;
+    let lens_blur = safe_pow(smoothstep(0.0, 0.94, d), 1.05) * 3.0;
+    let emerge_blur = safe_pow(local_rem, 1.15) * 2.85;
     let blur_level = clamp(max(lens_blur, emerge_blur), 0.0, 3.0);
 
     // Whisper-subtle neutral crown-glass micro-dispersion along the curved optical bevel:
@@ -285,8 +291,8 @@ fn fs_compose(in: VertexOut) -> @location(0) vec4f {
     let n3 = normalize(vec3f(-dome_nx * 0.38, -bevel * 0.90, 1.0));
     let light_dir = normalize(vec3f(0.10, -0.78, 0.62));
     let ndotl = max(dot(n3, light_dir), 0.0);
-    let spec = pow(ndotl, 9.0) * bevel * (1.0 - smoothstep(0.42, 0.88, d));
-    let sweep_glint = pow(max(0.0, 0.5 + 0.5 * cos(nx * 2.0 - u.time * 2.2)), 3.0);
+    let spec = safe_pow(ndotl, 9.0) * bevel * (1.0 - smoothstep(0.42, 0.88, d));
+    let sweep_glint = safe_pow(max(0.0, 0.5 + 0.5 * cos(nx * 2.0 - u.time * 2.2)), 3.0);
     let spec_a = spec * (0.16 + 0.16 * sweep_glint * max(entering, u.live)) * active_glass;
 
     // Subtle optical glass sheen over refracted content (never opaque milky fog).

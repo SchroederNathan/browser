@@ -29,16 +29,16 @@ Design: Paper "03 Page Menu". Code: `sheets.contract`, `MenuSheet`.
 
 These page menu controls work now: Back, Forward, Copy Link, Reload, Share, Close Tab, Page Zoom,
 Summarize, and Site Settings → Reset Zoom. Site permissions and data management are not implemented.
-On iOS, Find on Page and Request Desktop/Mobile Site also work on the current tab.
+On iOS and Android, Find on Page and Request Desktop/Mobile Site also work on the current tab.
 
 ## Summaries
 
-Summarize works on a device with Apple Intelligence (LLP 0003). Code: `summary.contract`,
+Summarize works on devices with Apple Intelligence (iOS) or Gemini Nano (Android) via `@exact/language-model` (LLP 0003). Code: `summary.contract`,
 `summary.ts`, `app.ts`, `gpu/`.
 
 - [ ] A design in the Paper file. The summary sheet has none: it uses the design system's tokens.
-- [ ] A second model for devices without Apple Intelligence. The sheet says that summaries are not
-  available there.
+- [ ] A fallback model for devices without Apple Intelligence or Gemini Nano. The sheet explains that
+  summaries are unavailable on those devices.
 - [ ] A long page. The model reads the start and the end of the page; the middle is left out.
 - [ ] Keep a summary across launches. A summary is state in memory now, and only the newest is kept.
 - [ ] Open a link of the summary in a new tab. A press opens it in the summary's tab now.
@@ -49,8 +49,10 @@ Summarize works on a device with Apple Intelligence (LLP 0003). Code: `summary.c
 Private tabs work: the left page of the pager above the tab grid (`app.contract`, `tabs.contract`).
 
 - [ ] A design for the private page and for a private page's bar. Both look like the regular ones now.
-- [ ] Decide what a private tab keeps. Its frame uses the partition `private`. No recent entry and no
-  site icon is kept for it.
+- [ ] Decide what a private tab keeps. On iOS its frame uses the ephemeral partition `private`. On
+  Android, when `page.iframePartition` is supported, private tabs use `persist:private` and call
+  `clearSiteData` when the last private tab closes; older Android WebViews without profile support
+  fall back to unpartitioned frames. No recent entry and no site icon is kept for private tabs.
 
 ## Tabs
 
@@ -75,7 +77,11 @@ Private tabs work: the left page of the pager above the tab grid (`app.contract`
 
 - [ ] Show a load error page or banner when a load fails (`navigateerror` currently clears the load progress bar).
 - [ ] Before iOS 26, a page's fixed bottom content stays under the bar. On iOS 26 and later it sits
-  above the bar (`modules/apple/PageHatch.swift`).
+  above the bar (`modules/apple/PageHatch.swift`). On Android, `modules/android/PageRegistry.kt`
+  injects bottom scroll clearance CSS (`scroll-padding-bottom` / `padding-bottom`).
+- [ ] Cleartext `http://` pages in Android WebViews: Exact's Android shell targets SDK 36 without
+  `usesCleartextTraffic`, so Android WebViews refuse cleartext `http://` URLs until Exact exposes a
+  manifest opt-in for browsers.
 - [ ] Downloads. A frame reports one with `download=`; there is no handler now.
 
 ## Default browser
@@ -90,4 +96,5 @@ Private tabs work: the left page of the pager above the tab grid (`app.contract`
   is `scheme=fixed`.
 - [ ] Dynamic Type. The design gives type sizes in points, and the bar and rows have fixed heights,
   so text does not grow with the system text size.
-- [ ] Contrast. "Close Tab" (`red-600` on `neutral-200`) is 3.8:1; body text needs 4.5:1.
+- [ ] Contrast. "Close Tab" (`red-600`, `#e7000b`, on `neutral-200`, `#e5e5e5`) measures 3.79:1;
+  body text needs 4.5:1. White on `red-600` (the Close All button) measures 4.77:1.

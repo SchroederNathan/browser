@@ -457,3 +457,92 @@ test "reloading a cross-origin web frame settles without leaving the loading bar
   clock settle
   expect state tabs.0.loadPhase == "idle"
   expect tree missing "load-bar"
+
+test "Find on Page opens the Android find bar and closes the menu" on android
+  tap "bar-menu"
+  clock settle
+  tap "menu-find"
+  expect state sheet == "none"
+  expect state findOpen == true
+  expect state findTarget == "1"
+  expect tree has "find-bar"
+  type "find-input" "expo"
+  expect state findQuery == "expo"
+  tap "find-close"
+  expect state findOpen == false
+  expect state findQuery == ""
+  expect state findTarget == ""
+  clock settle
+  tap "bar-menu"
+  clock settle
+  expect state sheet == "menu"
+
+test "Request Desktop Site toggles desktop mode on Android" on android
+  tap "bar-menu"
+  clock settle
+  expect text "menu-desktop" == "Request Desktop Site"
+  tap "menu-desktop"
+  expect state sheet == "none"
+  expect state tabs.0.desktopSite == true
+  tap "bar-menu"
+  clock settle
+  expect text "menu-desktop" == "Request Mobile Site"
+  tap "menu-desktop"
+  expect state sheet == "none"
+  expect state tabs.0.desktopSite == false
+
+test "Android Back dismisses Find on Page, Site Settings, Summary, Page Menu, Close All, and Tab Grid" on android
+  tap "bar-menu"
+  clock settle
+  tap "menu-find"
+  expect state findOpen == true
+  back
+  expect state findOpen == false
+  expect state findTarget == ""
+  clock settle
+  tap "bar-menu"
+  clock settle
+  tap "menu-settings"
+  expect state menuSettings == true
+  back
+  expect state menuSettings == false
+  expect state sheet == "menu"
+  tap "menu-summarize"
+  expect state sheet == "summary"
+  back
+  expect state sheet == "menu"
+  back
+  expect state sheet == "none"
+  clock settle
+  tap "bar-left"
+  clock +400
+  clock settle
+  expect state screen == "tabs"
+  tap "bar-left"
+  clock +400
+  expect state closing == "ready"
+  back
+  clock +500
+  expect state closing == "none"
+  expect state screen == "tabs"
+  back
+  clock +400
+  clock settle
+  expect state screen == "browse"
+
+test "reloading a page shows a full-width loading bar along the bottom of the address pill" on android
+  tap "bar-reload"
+  expect state tabs.0.loadPhase == "start"
+  expect tree has "load-bar"
+  expect layout "load-bar" left == layout "bar-middle-surface" left within 1
+  expect layout "load-bar" right == layout "bar-middle-surface" right within 1
+  expect layout "load-bar" bottom == layout "bar-middle-surface" bottom within 1
+  clock +40
+  expect state tabs.0.loadPhase != "start"
+  tap "bar-middle"
+  expect state sheet == "search"
+  expect tree missing "load-bar"
+  tap "scrim"
+  expect state sheet == "none"
+  clock +600
+  clock settle

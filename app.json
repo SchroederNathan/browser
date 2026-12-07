@@ -8,12 +8,14 @@
         "ipad"
       ],
       "webBrowser": false
-    }
+    },
+    "android": {}
   },
   "deploy": {
     "store": {
       "web": "0",
-      "ios": "0"
+      "ios": "0",
+      "android": "0"
     }
   },
   "$schema": ".exact/checkout/scripts/app.schema.json",
@@ -47,13 +49,24 @@
   "hatches": {
     "page": [
       "ios",
-      "web"
+      "web",
+      "android"
     ],
-    "pinch-stage": ["ios"],
-    "pinch-face": ["ios"],
-    "pinch-target": ["ios"],
+    "pinch-stage": [
+      "ios",
+      "android"
+    ],
+    "pinch-face": [
+      "ios",
+      "android"
+    ],
+    "pinch-target": [
+      "ios",
+      "android"
+    ],
     "open-tabs": [
-      "ios"
+      "ios",
+      "android"
     ]
   },
   "verify": {
@@ -106,11 +119,15 @@
     ]
   },
   "data": [
+    "active",
     "bar",
+    "covered",
     "desktop",
     "find",
     "home",
     "overview",
-    "top"
+    "src",
+    "top",
+    "url"
   ]
 }

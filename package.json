@@ -6,6 +6,7 @@
     "start": "bun exact.mjs serve dist"
   },
   "dependencies": {
+    "@exact/browser": "file:.exact/checkout/packages/browser",
     "@exact/language-model": "file:.exact/checkout/packages/language-model",
     "@exact/browser-automation": "file:.exact/checkout/packages/browser-automation"
   },

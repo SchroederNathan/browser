@@ -7,11 +7,12 @@
       "autoIncrement": true,
       "bun": "1.4.2",
       "env": {
-        "EXACT_REF": "27060944f061c0a5ac4da2e1c752e7774555b253",
+        "EXACT_REF": "63cb0e9702eb94d1ccf08f35582c6cffb346292a",
         "EXACT_VERSION": "1.0.0",
         "EXACT_NON_EXEMPT_ENCRYPTION": "false"
       },
-      "ios": { "config": "eas-ios.yml", "image": "macos-tahoe-26.6-xcode-27.2" }
+      "ios": { "config": "eas-ios.yml", "image": "macos-tahoe-26.6-xcode-27.2" },
+      "android": { "config": "eas-android.yml" }
     }
   },
   "submit": {
