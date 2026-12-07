@@ -101,7 +101,7 @@ component SummaryPicture
     loaded = true
   view
     if loaded or not expired
-      box width=width height=height flex-shrink=0 position="relative" border-radius="radius.xl" overflow="clip" background-color="color.surface-raised" testId=id
+      box width=width height=height flex-shrink=0 position="relative" border-radius="radius.xl" corner-shape="-exact-continuous" overflow="clip" background-color="color.surface-raised" testId=id
         box class=Skeleton opacity=(loaded ? 0 : 1) transition=pictureMotion(still) pointer-events="none" role=(loaded ? "presentation" : "progressbar") aria-hidden=loaded aria-label="Loading picture" testId=`${id}-skeleton`
           box class=(still or loaded ? SkeletonStill : SkeletonShine)
         image src load=shown opacity=(loaded ? 1 : 0) transition=pictureMotion(still) position="absolute" left=0 top=0 width=width height=height object-fit="cover" alt=alt

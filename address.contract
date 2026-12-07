@@ -24,7 +24,7 @@ component Favicon
   action shown
     loaded = true
   view
-    box width=size height=size position="relative" flex-shrink=0 border-radius=(size * 0.28) overflow="clip"
+    box width=size height=size position="relative" flex-shrink=0 border-radius=(size * 0.28) corner-shape="-exact-continuous" overflow="clip"
       if not loaded
         column position="absolute" left=0 top=0 width=size height=size align-items="center" justify-content="center" background-color="neutral-900"
           text letter font-size=(size * 0.55) font-weight=700 color="paper-white"

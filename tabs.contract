@@ -58,7 +58,7 @@ component TabCard
     away: bool
   view
     // The preview has the screen's aspect ratio, so a page's snapshot lands in it uncropped.
-    column id=`card-${faceId}` width=width height=(44 + previewHeight) flex-shrink=0 border-radius="radius.xl" overflow="clip" background-color="color.background" opacity=(away ? 0 : 1) testId=`tab-${faceId}`
+    column id=`card-${faceId}` width=width height=(44 + previewHeight) flex-shrink=0 border-radius="radius.xl" corner-shape="-exact-continuous" overflow="clip" background-color="color.background" opacity=(away ? 0 : 1) testId=`tab-${faceId}`
       box-shadow=(selected ? "0 0 0 3px #f5f5f5, 0 0 0 5px #171717" : "0 1px 3px rgba(0, 0, 0, 0.06)")
       row height=44 flex-shrink=0 align-items="center" padding-left=12 border-bottom-width=(selected ? 0 : 1) border-bottom-style="solid" border-bottom-color="neutral-200"
         button press=open(tab.id) class=Bare flex=1 min-width=0 height=44 display="flex" align-items="center" gap=8 aria-label=nameOf(tab) testId=`tab-open-${faceId}`
@@ -79,7 +79,7 @@ component TabFlightCard
     width: number
     previewHeight: number
   view
-    column id="card-flight" width=width height=(44 + previewHeight) flex-shrink=0 border-radius="radius.xl" overflow="clip" background-color="color.background" pointer-events="none"
+    column id="card-flight" width=width height=(44 + previewHeight) flex-shrink=0 border-radius="radius.xl" corner-shape="-exact-continuous" overflow="clip" background-color="color.background" pointer-events="none"
       box-shadow="0 0 0 3px #f5f5f5, 0 0 0 5px #171717"
       row height=44 flex-shrink=0 align-items="center" gap=8 padding-left=12
         Favicon(src=iconOf(tab), letter=initial(tab.url), size=18)
@@ -97,7 +97,7 @@ component TabFace
     width: number
     previewHeight: number
   view
-    column width=width height=(44 + previewHeight) border-radius="radius.xl" overflow="clip" background-color="color.background" pointer-events="none"
+    column width=width height=(44 + previewHeight) border-radius="radius.xl" corner-shape="-exact-continuous" overflow="clip" background-color="color.background" pointer-events="none"
       box-shadow=(selected ? "0 0 0 3px #f5f5f5, 0 0 0 5px #171717" : "0 1px 3px rgba(0, 0, 0, 0.06)")
       row height=44 flex-shrink=0 align-items="center" gap=8 padding-left=12 border-bottom-width=(selected ? 0 : 1) border-bottom-style="solid" border-bottom-color="neutral-200"
         Favicon(src=iconOf(tab), letter=initial(tab.url), size=18)

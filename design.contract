@@ -79,6 +79,7 @@ component SheetPull
 // @ref LLP 0001#tab-flights
 style Fly
   transform-origin="50% 50%"
+  corner-shape="-exact-continuous"
   transition="translate 260ms cubic-bezier(0.22, 1, 0.36, 1), scale 260ms cubic-bezier(0.22, 1, 0.36, 1)"
 
 // A picture on a surface of the bar (an icon, the plus). Both stay mounted and crossfade with a
@@ -492,11 +493,13 @@ style ArcSink
 style CardIn
   transform-origin="50% 50%"
   border-radius="radius.xl"
+  corner-shape="-exact-continuous"
   transition="translate 340ms cubic-bezier(0.22, 1, 0.36, 1), scale 240ms cubic-bezier(0.22, 1, 0.36, 1), rotate 340ms cubic-bezier(0.22, 1, 0.36, 1)"
 
 style CardBack
   transform-origin="50% 50%"
   border-radius="radius.xl"
+  corner-shape="-exact-continuous"
   transition="translate 380ms cubic-bezier(0.22, 1, 0.36, 1), scale 380ms cubic-bezier(0.22, 1, 0.36, 1), rotate 380ms cubic-bezier(0.22, 1, 0.36, 1)"
 
 // The fall into the bin, a box of its own around the card. The card falls through the bin's
@@ -518,6 +521,7 @@ style Thumbnail
   width=15
   height=17
   border-radius=4
+  corner-shape="-exact-continuous"
   transform-origin="0% 0%"
   box-shadow="0 1px 3px thumbnail.shadow, 0 0 0 0.5px thumbnail.ring"
 
@@ -525,11 +529,13 @@ style ThumbnailFace
   width=15
   height=17
   border-radius=4
+  corner-shape="-exact-continuous"
   overflow="clip"
 
 // A raised group of controls inside a sheet.
 style Group
   border-radius="radius.xl"
+  corner-shape="-exact-continuous"
   background-color="color.surface-raised"
   overflow="clip"
 
