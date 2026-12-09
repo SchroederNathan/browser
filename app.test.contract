@@ -8,6 +8,7 @@ test "an incoming browser link opens in the current tab"
   expect state screen == "browse"
 
 test "reopening the same incoming browser link after navigating away opens it again"
+  at "/"
   type "root" "/open?u=https%3A%2F%2Fexample.com%2Farticle"
   clock settle
   expect state tabs.0.url == "https://example.com/article"
@@ -21,6 +22,7 @@ test "reopening the same incoming browser link after navigating away opens it ag
   expect state tabs.0.url == "https://example.com/article"
 
 test "an incoming HTTP link dismisses open sheets and the tab grid"
+  at "/"
   tap "bar-left"
   clock +400
   clock settle
@@ -40,6 +42,7 @@ test "an incoming HTTP link dismisses open sheets and the tab grid"
   expect state tabs.0.url == "https://example.org/news"
 
 test "an incoming link while in a private tab opens a regular tab instead"
+  at "/"
   tap "bar-left"
   clock +400
   clock settle
@@ -62,6 +65,7 @@ test "an incoming link while in a private tab opens a regular tab instead"
   expect state tabs.1.url == "https://example.org"
 
 test "non-HTTP incoming links are ignored and do not change the current page"
+  at "/"
   type "root" "/open?u=javascript%3Aalert(1)"
   clock settle
   expect state handledIncoming == ""

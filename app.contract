@@ -1063,17 +1063,18 @@ component ExactBrowser
         match active
           case some(t)
             if t.loadError != ""
-              column position="absolute" left=0 top=pageTop width=w height=pageH background-color="color.surface" align-items="center" justify-content="center" padding-top=(viewport.safeAreaTop + 24) padding-bottom=(barBottom + sideSize + 24) padding-left="space-6" padding-right="space-6" gap="space-4" inert=pageCovered aria-hidden=pageCovered testId="load-error"
-                Icon(symbol=(t.loadError == "crashed" ? "symbol:alert" : "symbol:globe"), size=36, color="neutral-600", weight=400)
-                column align-items="center" gap="space-2" max-width=320
-                  text (t.loadError == "crashed" ? "Page Stopped Responding" : "Can't Open Page") class=TypeLg color="color.text" text-align="center" testId="load-error-title"
-                  text (t.loadError == "crashed" ? "Reload to open this page again." : hostOf(t.loadErrorUrl) != "" ? `Exact Browser couldn't load ${hostOf(t.loadErrorUrl)}. Check the address or your connection and try again.` : "Check the address or your connection and try again.") class=TypeBase color="neutral-600" text-align="center" testId="load-error-detail"
-                row gap="space-3" padding-top="space-2"
-                  if t.committedUrl != "" and t.committedUrl != t.loadErrorUrl
-                    button press=dismissLoadError class=Bare height=44 padding-left="space-5" padding-right="space-5" border-radius="radius.full" background-color="color.surface-raised" display="flex" align-items="center" justify-content="center" testId="load-error-back"
-                      text "Go Back" class=TypeBase color="color.text"
-                  button press=reloadPage class=Bare height=44 padding-left="space-5" padding-right="space-5" border-radius="radius.full" background-color="color.accent" display="flex" align-items="center" justify-content="center" testId="load-error-retry"
-                    text "Try Again" class=TypeBase color="color.on-accent"
+              box position="absolute" left=0 top=pageTop width=w height=pageH background-color="color.surface" inert=pageCovered aria-hidden=pageCovered testId="load-error"
+                column position="absolute" left=paneX top=0 width=paneW height=pageH box-sizing="border-box" align-items="center" justify-content="center" padding-top=(viewport.safeAreaTop + 24) padding-bottom=(barBottom + sideSize + 64) padding-left="space-6" padding-right="space-6" gap="space-4"
+                  Icon(symbol=(t.loadError == "crashed" ? "symbol:alert" : "symbol:globe"), size=36, color="neutral-600", weight=400)
+                  column align-items="center" gap="space-2" max-width=320
+                    text (t.loadError == "crashed" ? "Page Stopped Responding" : "Can't Open Page") class=TypeLg color="color.text" text-align="center" testId="load-error-title"
+                    text (t.loadError == "crashed" ? "Reload to open this page again." : hostOf(t.loadErrorUrl) != "" ? `Exact Browser couldn't load ${hostOf(t.loadErrorUrl)}. Check the address or your connection and try again.` : "Check the address or your connection and try again.") class=TypeBase color="neutral-600" text-align="center" testId="load-error-detail"
+                  row gap="space-3" padding-top="space-2"
+                    if t.committedUrl != "" and t.committedUrl != t.loadErrorUrl
+                      button press=dismissLoadError class=Bare height=44 padding-left="space-5" padding-right="space-5" border-radius="radius.full" background-color="color.surface-raised" display="flex" align-items="center" justify-content="center" testId="load-error-back"
+                        text "Go Back" class=TypeBase color="color.text"
+                    button press=reloadPage class=Bare height=44 padding-left="space-5" padding-right="space-5" border-radius="radius.full" background-color="color.accent" display="flex" align-items="center" justify-content="center" testId="load-error-retry"
+                      text "Try Again" class=TypeBase color="color.on-accent"
           case none
             box
 
