@@ -3,7 +3,7 @@
 // @ref LLP 0001#sheets
 use Icon from "./icons.contract"
 use Favicon, hostOf, initial, isAddress, shortAddress, faviconOf from "./address.contract"
-use TypeBase, TypeXs, Group, Bare, FieldText, FieldTextBlank, sheetExit, PictureIn, PictureOut, FieldSurface, FieldRingIn, FieldRingOut, LeadingIn, LeadingOut, LeadingGlyphIn, LeadingGlyphOut, TrailingIn, TrailingOut, TrailingGlyphIn, TrailingGlyphOut, BarSurface, FindBarIn, FindBarOut, FindBarStillIn, FindBarStillOut from "./design.contract"
+use TypeBase, TypeXs, Group, Bare, FieldText, FieldTextBlank, sheetExit, PictureIn, PictureOut, FieldSurface, FieldRingIn, FieldRingOut, LeadingIn, LeadingOut, LeadingGlyphIn, LeadingGlyphOut, TrailingIn, TrailingOut, TrailingGlyphIn, TrailingGlyphOut, BarSurface, FindBarIn, FindBarOut, FindBarStillIn, FindBarStillOut, panelEnter, fade-in from "./design.contract"
 
 // The top row of both sheets. It is one row through both, so a press on the address in the page
 // menu turns the menu into the search sheet without a cut: Back and Forward leave to the leading
@@ -153,14 +153,15 @@ component MenuSheet
     setZoom: action
     settings: bool
     toggleSettings: action
+    still: bool
   view
     if settings
-      column class=Group testId="site-settings"
+      column class=Group animation=panelEnter(still) testId="site-settings"
         MenuRow(symbol="symbol:back", label="Back to Page Menu", last=false, danger=false, press=toggleSettings, id="settings-back")
         text `Site Settings · ${site}` class=TypeBase padding="space-4" color="color.text"
         MenuRow(symbol="symbol:icon.textformat-size", label=`Reset Zoom to 100% (now ${percent}%)`, last=true, danger=false, press=setZoom(100), id="settings-reset-zoom")
     else
-      column gap=18 testId="menu-sheet"
+      column gap=18 animation=(still ? "none" : "fade-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both") testId="menu-sheet"
         // TODO(TODO.md#page-menu): Pin Tab does nothing yet.
         row flex-shrink=0 gap="space-3"
           if canFind
@@ -216,7 +217,7 @@ component FindBar
           font-size=16 font-weight=500 letter-spacing="-0.01em"
           inputmode="search" enterkeyhint="search" autocapitalize="none" autocorrect="off" spellcheck=false
         if query != ""
-          text `${active}/${total}` min-width=36 text-align="center" font-size=13 font-weight=600 font-variant-numeric="tabular-nums" color="color.text-secondary" testId="find-count"
+          text `${active}/${total}` min-width=36 text-align="center" font-size=13 font-weight=600 font-variant-numeric="tabular-nums" color="color.text-secondary" animation=(still ? "none" : "fade-in 150ms cubic-bezier(0, 0, 0.2, 1) both") testId="find-count"
         box width=1 height=20 background-color="color.border" flex-shrink=0
         button press=prev disabled=(total == 0) class=Bare width=40 height=40 display="flex" align-items="center" justify-content="center" aria-label="Previous Match" -exact-hit-slop="4px" testId="find-prev"
           Icon(symbol="symbol:icon.chevron-up", size=18, color=(total > 0 ? "color.text" : "color.text-disabled"), weight=600)

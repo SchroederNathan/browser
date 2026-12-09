@@ -669,7 +669,7 @@ hides the real ones while their copies are out. A copy moves by a transform, as 
 | `ready` | The copies are at rest. Their blur shows, and the bin's thick frost fades away over it. |
 | `drop` | Close: the copies fall through the bin's bottom, out of sight. 130 ms later: `hold`. |
 | `hold` | The bin is empty. 150 ms later: `out`. |
-| `out` | The alert leaves: the words grow back to 1.08 times their size and fade, the bin fades, and the grid shows. 220 ms later the tabs close and the alert is gone. |
+| `out` | Closed tabs move to `retiredTabs` behind the still-opaque veil (keeping WebViews mounted so frames stay smooth), the switcher unblurs directly to `0`, and `"No tabs"` fades and rises in smoothly (`emptyEnter`). The alert words ease to `0.98` scale and fade (`180 ms ease-out`), the bin fades, and 200 ms later the alert unmounts. |
 | `back` | Cancel: the alert leaves the same way, and each copy rises out of the bin and flies back to its card. 400 ms later the real cards show again. |
 
 The alert keeps the counts and the current tab it opened with, so nothing in it changes while it
@@ -781,11 +781,14 @@ The grid has 2 columns in a compact layout, 3 in regular portrait and 4 in regul
 
 Regular and private tabs each have their own most-recent-first order. The active tab takes the
 first slot when the overview opens. If it already occupies that slot, no other card moves.
-Closing one tab removes it from `tabs` immediately and moves the surviving cards into the gap
+Closing one tab removes it from `tabs` immediately, exits its card smoothly (`cardCloseExit`:
+`160 ms ease-out` fade + `0.94` scale on iOS/Web), and moves the surviving cards into the gap
 together on the same non-bouncing layout spring, including across row boundaries, while holding the
 closed tab's hidden `WKWebView` in `retiredTabs` until no sheet, flight, alert, or grid spring is
 running (staggered teardown via `reapRetired` at 900 ms) so synchronous web view destruction never
-stalls the reflow or Close All exit. There is no stagger on the cards. With Reduce Motion they take
+stalls the reflow or Close All exit. The empty state (`"No tabs"` / `"No private tabs"`) is
+absolutely positioned at `top + 96` so it never shifts an exiting card, and enters with a soft fade
+and 6-point rise (`emptyEnter`: `260 ms smooth-ease-out`, `60 ms` delay) instead of popping in. There is no stagger on the cards. With Reduce Motion they take
 their new places immediately, and the pinched page cross-fades over the real grid. Only the
 offscreen `TabFlightCard` in `pinch-stage` registers `hatch="pinch-face"`; regular grid cards do
 not. `PageHatch.swift` caches per-web-view inset/mode/find state so unrelated `data-overview`
