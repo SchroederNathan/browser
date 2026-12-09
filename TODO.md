@@ -73,7 +73,6 @@ Private tabs work: the left page of the pager above the tab grid (`app.contract`
 
 ## Pages
 
-- [ ] Show a load error page or banner when a load fails (`navigateerror` currently clears the load progress bar).
 - [ ] Before iOS 26, a page's fixed bottom content stays under the bar. On iOS 26 and later it sits
   above the bar (`modules/apple/PageHatch.swift`). On Android, `modules/android/PageRegistry.kt`
   injects bottom scroll clearance CSS (`scroll-padding-bottom` / `padding-bottom`).

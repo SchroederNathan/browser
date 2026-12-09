@@ -512,6 +512,15 @@ tab is made, so the frame keeps its page; `navigate` moves it.
 return to the page by more than three seconds on the simulator. The front tab's frame stays shown
 under the grid. Frames of the other tabs are hidden.
 
+### Load errors
+
+When a navigation fails with a non-aborted, non-recovering error (`NetworkError` or `crashed`),
+the tab records the failed destination and shows a centered error surface over the frame with a
+"Try Again" button (retrying the failed destination directly) and, when a previously committed page
+remains loaded underneath, a "Go Back" button. Aborted navigations (`AbortError`, including
+superseded navigations, downloads, and external scheme handoffs) and recovering crashes do not
+trigger the error surface.
+
 ### Page zoom
 
 Page Zoom scales the rendered frame, not the browser controls or the page's layout. Its top-left

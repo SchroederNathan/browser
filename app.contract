@@ -10,7 +10,7 @@ use BinCard, CloseAllAlert from "./close-all.contract"
 use SummarySheet, SummaryPage, SummaryStart, SummaryDoc, SummaryDone from "./summary.contract"
 use clearSiteData, ClearedSiteData from "@exact/browser"
 use languageModelAvailability, languageModelResponse, LanguageModelAvailability, LanguageModelResponse from "@exact/language-model"
-use Fly, SheetContent, SheetShell, sheetExit, BarSurface, chromeSpring, SheetPull, LoadBar, PictureIn, PictureOut, BarFill, AddressHere, AddressAway, AddressPresent, AddressDismiss, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, GridShown, GridExiting, gridEnter, gridExit, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare, summaryFaviconAnim from "./design.contract"
+use TypeLg, TypeBase, Fly, SheetContent, SheetShell, sheetExit, BarSurface, chromeSpring, SheetPull, LoadBar, PictureIn, PictureOut, BarFill, AddressHere, AddressAway, AddressPresent, AddressDismiss, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, GridShown, GridExiting, gridEnter, gridExit, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare, summaryFaviconAnim from "./design.contract"
 
 font "Inter"
   100 900 = "assets/fonts/InterVariable.ttf"
@@ -416,10 +416,10 @@ component ExactBrowser
           nextId = nextId + 1
           current = id
         else if partitioned
-          tabs = tabs.map(t => t.id == current ? tabStartLoad(BrowserTab(t, url=incomingURL, title="", seen=performanceNow()), incomingURL, false, 0, true) : t)
+          tabs = tabs.map(t => t.id == current ? tabStartLoad(BrowserTab(t, url=incomingURL, title="", seen=performanceNow()), incomingURL, incomingURL, false, 0, true) : t)
           navigate(`frame-${current}`, incomingURL)
         else
-          tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=incomingURL, url=incomingURL, title="", seen=performanceNow()) : t)
+          tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=incomingURL, url=incomingURL, title="", seen=performanceNow(), pendingUrl="", loadError="", loadErrorUrl="") : t)
       nav = replace(nav, path("home"))
 
   action follow(url: string)
@@ -427,8 +427,8 @@ component ExactBrowser
 
   // Pages.
   action started(id: string, e: FrameNavigation)
-    let nextUrl = e.url != "" ? e.url : ""
-    tabs = tabs.map(t => t.id == id ? tabStartLoad(t, nextUrl != "" ? nextUrl : t.url, e.navigationType == "reload", e.navigationId, id == current) : t)
+    let target = e.destination != "" ? e.destination : e.url
+    tabs = tabs.map(t => t.id == id ? tabStartLoad(t, target != "" ? target : t.url, target != "" ? target : t.url, e.navigationType == "reload", e.navigationId, id == current) : t)
   action moved(id: string, e: FrameNavigation)
     tabs = tabs.map(t => t.id == id ? tabCommitLoad(BrowserTab(t, url=e.url, title=e.title, canGoBack=e.canGoBack, canGoForward=e.canGoForward), e.loading) : t)
   action arrived(id: string, e: FrameNavigation)
@@ -444,7 +444,7 @@ component ExactBrowser
     if id == current
       snapDue = snapDue + 1
   action loadFailed(id: string, e: FrameNavigation)
-    tabs = tabs.map(t => t.id == id ? tabFailLoad(t, e.error, e.navigationId, id == current) : t)
+    tabs = tabs.map(t => t.id == id ? tabFailLoad(t, e.error, e.recovering, e.navigationId, id == current) : t)
   action kickLoad
     tabs = tabs.map(t => t.id == current ? tabKickLoad(t) : t)
   action advanceLoad
@@ -706,10 +706,12 @@ component ExactBrowser
         current = id
         screen = "browse"
       else if partitioned
-        navigate(`frame-${current}`, addressOf(text))
+        let dest = addressOf(text)
+        tabs = tabs.map(t => t.id == current ? tabStartLoad(BrowserTab(t, url=dest, title=""), dest, dest, false, 0, true) : t)
+        navigate(`frame-${current}`, dest)
       else
         let dest = addressOf(text)
-        tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=dest, url=dest, title="") : t)
+        tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=dest, url=dest, title="", pendingUrl="", loadError="", loadErrorUrl="") : t)
       blur()
       sheet = "none"
       composing = false
@@ -726,10 +728,12 @@ component ExactBrowser
       current = id
       screen = "browse"
     else if partitioned
-      navigate(`frame-${current}`, addressOf(entry))
+      let dest = addressOf(entry)
+      tabs = tabs.map(t => t.id == current ? tabStartLoad(BrowserTab(t, url=dest, title=""), dest, dest, false, 0, true) : t)
+      navigate(`frame-${current}`, dest)
     else
       let dest = addressOf(entry)
-      tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=dest, url=dest, title="") : t)
+      tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=dest, url=dest, title="", pendingUrl="", loadError="", loadErrorUrl="") : t)
     blur()
     sheet = "none"
     composing = false
@@ -749,13 +753,18 @@ component ExactBrowser
       traverseHistory(`frame-${current}`, 1)
   action reloadPage
     if not leaving and current != ""
-      tabs = tabs.map(t => t.id == current ? tabRequestReload(t) : t)
-      if android and not partitioned
+      let retryUrl = match active { case some(t) => (t.loadError != "" ? t.loadErrorUrl : ""), case none => "" }
+      tabs = tabs.map(t => t.id == current ? BrowserTab(tabRequestReload(t), url=(retryUrl != "" ? retryUrl : t.url), pendingUrl=retryUrl) : t)
+      if retryUrl != "" and partitioned
+        navigate(`frame-${current}`, retryUrl)
+      else if android and not partitioned
         // exact-accept type-performance-now-persisted
         send androidAction = androidReload(`frame-${current}`)
       else
         reload(`frame-${current}`)
     sheet = "none"
+  action dismissLoadError
+    tabs = tabs.map(t => t.id == current ? BrowserTab(t, url=(t.committedUrl != "" ? t.committedUrl : t.url), pendingUrl="", loadError="", loadErrorUrl="") : t)
   action toggleDesktopSite
     tabs = tabs.map(t => t.id == current ? tabRequestReload(BrowserTab(t, desktopSite=not t.desktopSite)) : t)
     sheet = "none"
@@ -916,9 +925,10 @@ component ExactBrowser
   // A link in the summary opens in the tab the summary is of.
   action openSummaryLink(href: string)
     if partitioned
+      tabs = tabs.map(t => t.id == current ? tabStartLoad(BrowserTab(t, url=href, title=""), href, href, false, 0, true) : t)
       navigate(`frame-${current}`, href)
     else
-      tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=href, url=href, title="") : t)
+      tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=href, url=href, title="", pendingUrl="", loadError="", loadErrorUrl="") : t)
     blur()
     sheet = "none"
     composing = false
@@ -1048,6 +1058,24 @@ component ExactBrowser
 
       if not inTabs and current == ""
         box position="absolute" left=0 top=0 width=w height=h background-color="color.surface"
+
+      if not inTabs
+        match active
+          case some(t)
+            if t.loadError != ""
+              column position="absolute" left=0 top=pageTop width=w height=pageH background-color="color.surface" align-items="center" justify-content="center" padding-top=(viewport.safeAreaTop + 24) padding-bottom=(barBottom + sideSize + 24) padding-left="space-6" padding-right="space-6" gap="space-4" inert=pageCovered aria-hidden=pageCovered testId="load-error"
+                Icon(symbol=(t.loadError == "crashed" ? "symbol:alert" : "symbol:globe"), size=36, color="neutral-600", weight=400)
+                column align-items="center" gap="space-2" max-width=320
+                  text (t.loadError == "crashed" ? "Page Stopped Responding" : "Can't Open Page") class=TypeLg color="color.text" text-align="center" testId="load-error-title"
+                  text (t.loadError == "crashed" ? "Reload to open this page again." : hostOf(t.loadErrorUrl) != "" ? `Exact Browser couldn't load ${hostOf(t.loadErrorUrl)}. Check the address or your connection and try again.` : "Check the address or your connection and try again.") class=TypeBase color="neutral-600" text-align="center" testId="load-error-detail"
+                row gap="space-3" padding-top="space-2"
+                  if t.committedUrl != "" and t.committedUrl != t.loadErrorUrl
+                    button press=dismissLoadError class=Bare height=44 padding-left="space-5" padding-right="space-5" border-radius="radius.full" background-color="color.surface-raised" display="flex" align-items="center" justify-content="center" testId="load-error-back"
+                      text "Go Back" class=TypeBase color="color.text"
+                  button press=reloadPage class=Bare height=44 padding-left="space-5" padding-right="space-5" border-radius="radius.full" background-color="color.accent" display="flex" align-items="center" justify-content="center" testId="load-error-retry"
+                    text "Try Again" class=TypeBase color="color.on-accent"
+          case none
+            box
 
       if inTabs or pinching or flight == "up"
         column class=(flight == "up" ? GridExiting : GridShown) position="absolute" left=0 top=0 width=w height=h background-color="color.surface" color-scheme="light" timeline-scope="--pager" inert=(asking or flight == "up") animation=gridEnter(viewport.prefersReducedMotion, pinching) pointer-events=(pinching or flight == "up" ? "none" : "auto") -exact-exit-animation=gridExit(viewport.prefersReducedMotion, pinching, android) testId="grid"
