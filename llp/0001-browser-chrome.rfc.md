@@ -181,9 +181,9 @@ Motion follows "4 principles of transition" (requirement 16). The values are in 
 
 | Principle | Here |
 | --- | --- |
-| Duration follows size and frequency | An icon swap takes 250 ms symmetrically (`SwapSlot`). A label takes 150 to 220 ms. The frequently used tab flight takes 260 ms, with no separate trailing grid animation. |
-| An entrance is longer than its exit | Sheet content enters over 210 ms (after a 20 ms delay) and leaves over 120 ms. The scrim enters over 240 ms and leaves over 200 ms. Chrome grows over `270ms cubic-bezier(0.32, 0.72, 0, 1)` and returns over `210ms cubic-bezier(0.32, 0.72, 0, 1)`. Stacked icon swaps (`SwapSlot`) run symmetrically over `250ms ease-in-out` so both icons cross cleanly at the midpoint. |
-| Entrances and exits ease out | Entrances use `cubic-bezier(0.22, 1, 0.36, 1)` or the iOS sheet curve `cubic-bezier(0.32, 0.72, 0, 1)`. Exits use `ease-out` or the shorter sheet curve. Symmetric icon swaps use `ease-in-out`. |
+| Duration follows size and frequency | An icon swap takes 250 ms symmetrically (`SwapSlot`). A label takes 150 to 220 ms. The full-screen tab flight expands into a page over `380 ms` and zooms out to its card over `320 ms`. |
+| An entrance is longer than its exit | Sheet content enters over 210 ms (after a 20 ms delay) and leaves over 120 ms. The scrim enters over 240 ms and leaves over 200 ms. Chrome grows over `270ms cubic-bezier(0.22, 1, 0.36, 1)` and returns over `250ms cubic-bezier(0.22, 1, 0.36, 1)`. Full-screen tab flight enters over `380ms` and exits to its card over `320ms`. Stacked icon swaps (`SwapSlot`) run symmetrically over `250ms ease-in-out` so both icons cross cleanly at the midpoint. |
+| Entrances and exits ease out | Entrances and card flights use `smooth-ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`). Exits use `ease-out` (`cubic-bezier(0, 0, 0.2, 1)`). Symmetric icon swaps use `ease-in-out`. |
 | A morph settles without bounce | Both chrome transition curves settle without overshoot and finish cleanly before keyboard focus runs. |
 | Scale follows size, inversely | Swapped icons (`SwapSlot`) shrink to `0.25` and bloom to `1`. The address scales from `0.9`. Sheet content does not scale. |
 | Movement shows where a thing comes from | Sheet content rises 8 points. A sheet grows out of the pill that opens it, and a page shrinks into its own card. |
@@ -612,45 +612,59 @@ content under the bar again.
 
 ## Tab flights
 
-A page's snapshot flies between the screen and its card under the bar, so the bar is over it at
-every moment (requirement 26). The snapshot is one image in the root, after the grid and before the
-bar's surfaces. It is as large as the screen and moves by a transform anchored at its center
-(`transform-origin="50% 50%"`, so iOS lowers `translate` and `scale` straight to Core Animation): a
-card's preview has the screen's aspect ratio, so one scale and one center offset put it exactly on
-the card. `flight` says where it is. `Fly` moves scale and translation together on the same
-260 ms ease-out in either direction. While `flight == "up"`, the grid stays mounted with a
-CA-lowered opacity fade (`GridExiting`, 180 ms delay + 80 ms fade) and unmounts cleanly once the
-flight lands, avoiding main-thread-sampled exit frames and mid-flight card teardown. Reduce Motion
-fades the grid instead and does not wait for capture.
+A full tab card (`TabFlightCover`: rounded continuous frame, selected border-shadow, 44-point warm
+header with favicon, title and close glyph, and the page snapshot) flies between the screen and its
+grid slot under the bar, so the bar stays over it at every moment (requirement 26) and the title
+never slices or pops into view mid-flight. The cover is placed in the root after the grid and top
+switcher (`z-index=2`) and before the bar's surfaces, sized to the card (`cardW x (44 + previewH)`)
+and transformed around its center (`transform-origin="50% 50%"`, so iOS lowers `translate` and
+`scale` straight to Core Animation): at full-screen scale (`w / cardW`) its preview fills the screen
+while its 44-point header sits warm just above `y = 0`; at scale `1` it lands pixel-for-pixel on its
+`TabCard`. `flight` says where it is. `flyTransition` moves scale and translation together on
+`smooth-ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`): `320 ms` zooming out to the card (`down`) and
+`380 ms` expanding into the page (`up`). The bottom bar morph (`inTabsBar`) starts on the exact
+frame `shrink` launches `down`, so the bar and card move in lockstep. While `flight == "up"`, the
+grid stays mounted with a CA-lowered opacity fade (`GridExiting`, `200 ms` delay + `140 ms`
+`ease-out`) and unmounts cleanly once the flight lands, avoiding main-thread-sampled exit frames and
+mid-flight card teardown. Reduce Motion fades the grid instead and does not wait for capture.
 
-`flyX`, `flyY` and `flyScale` return to the whole screen when a flight ends, so the next snapshot
-starts over its page. A press on the pill or one of its controls does nothing while the tabs button waits
-for the snapshot: `[observed]` on the web host that press opened a sheet over the grid that was
-about to show, and an address entered there left the grid over the page.
+The underlying `TabCard` stays mounted at `opacity=0` during both tap zoom-out (`drop`/`down`) and
+pinch-to-tabs (`pinching`), keeping its preview raster and `Favicon` decoded and warm before
+handoff; `TabFlightCard`, `TabFlightCover`, and `TabFace` wrap their header icon and title in the
+same flex container as `TabCard` so text truncation never jumps at handoff. `flyX`, `flyY` and
+`flyScale` return to their resting defaults when a flight ends. A press on the pill or one of its
+controls does nothing while the tabs button waits for the snapshot: `[observed]` on the web host
+that press opened a sheet over the grid that was about to show, and an address entered there left
+the grid over the page.
 
-- On iOS, pinching inward at minimum zoom lifts a picture of the page over the actual grid.
+- On iOS, pinching inward at minimum zoom lifts a picture of the page inside `TabFlightCard` over
+  the actual grid (`pinch-stage` at `z-index=2`, above the top switcher and below the bottom bar).
   Its scale, position and rotation follow the two fingers; spreading them again reverses the
   pinch without committing. Only the final scale counts: at 75% or smaller it settles upright
-  into the top-left preview. From the first visible frame of the pinch, that slot is empty:
-  only the moving card represents the active tab. Its page fills the screen at rest, with
-  the title strip above the screen and the selection ring outside its edges. Pinching reveals
-  them by moving the whole card, not by adding chrome at release. Reversing the gesture
-  carries them back out. A non-bouncing spring brings the card upright into the slot.
-  The other cards already occupy their
-  eventual slots. Releasing above that threshold or interrupting the pinch returns to the page without
-  changing the grid order. With Reduce Motion, the snapshot fades and the cards do not slide.
+  into the top-left preview. From the first visible frame of the pinch, the underlying `TabCard` in
+  slot 0 stays mounted at `opacity=0` with `hatch="pinch-target"` so its fresh screenshot and
+  favicon finish decoding during the gesture. Its page fills the screen at rest, with the title
+  strip above the screen and the selection ring outside its edges. Pinching reveals them by moving
+  the whole card, not by adding chrome at release. Reversing the gesture carries them back out. A
+  non-bouncing spring (`mass=1, stiffness=420, damping=41`) brings the card upright into the slot,
+  and the hatch holds `TabFlightCard` over slot 0 until `TabCard` reports its decoded shot ready
+  (capped at 180 ms) and hands off in the exact UIKit commit that flips `TabCard` to `opacity=1`,
+  eliminating white flashes on landing. The other cards already occupy their eventual slots.
+  Releasing above that threshold or interrupting the pinch returns to the page without changing the
+  grid order. With Reduce Motion, the snapshot fades and the cards do not slide.
 - To the grid: the tabs button asks for a snapshot of the page (`captureScreenshot`). A pinch
   that starts on an enlarged page zooms it out instead. On the web, the tabs button remains the
-  way to open the grid; the browser shell cannot observe touches inside a cross-origin page. The snapshot
-  is placed over its page ("cover") and the grid shows when its picture is drawn, or after 160 ms
-  ("drop"). One frame later the card's place is read with `frame()`, and the snapshot flies to it
-  ("down").
-- From the grid: the card's place is read at the press and the snapshot is placed on it ("lift").
-  One frame later the page takes the grid's place under it, and the snapshot flies to the screen
-  ("up"). The grid stays behind the flight and then fades.
+  way to open the grid; the browser shell cannot observe touches inside a cross-origin page. The
+  full-card cover is placed at full-screen scale over its page ("cover") and the grid shows when its
+  picture is drawn, or after 160 ms ("drop"). One frame later the card's place is read with
+  `frame()`, and the card flies to its slot ("down", 320 ms) in lockstep with the bar.
+- From the grid: the card's place is read at the press and the full-card cover is placed on it
+  ("lift") while the real `TabCard` stays visible underneath until the cover's snapshot decodes. One
+  frame later the page takes the grid's place under it, the real `TabCard` hides, and the cover
+  expands to the screen ("up", 380 ms). The grid stays behind the flight and then fades.
 
-280 ms after a flight starts the snapshot is removed. The card's own picture, or the live page, is
-under it.
+340 ms after a zoom-out (`down`) or 400 ms after a zoom-in (`up`) starts, the cover is removed and
+the warm `TabCard` or live page underneath takes over atomically.
 
 `[observed]` The first version used a shared element (`sharedElement`): the page and its card had
 one name, and the host flew the new holder from the old one's place. The iOS host lifts a flying

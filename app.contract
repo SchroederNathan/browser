@@ -4,13 +4,13 @@
 use Icon from "./icons.contract"
 use zoomSite, zoomFor, saveZoom from "./zoom.contract"
 use Favicon, initial, hostOf, isAddress, isHttpsURL, normalizeWebURL, addressOf, shortAddress, faviconOf from "./address.contract"
-use BrowserTab, TabPage, TabCard, TabFlightCard, newTab, settleBackground, tabRequestReload, tabStartLoad, tabCommitLoad, tabFinishLoad, tabFailLoad, tabKickLoad, tabAdvanceLoad from "./tabs.contract"
+use BrowserTab, TabPage, TabCard, TabFlightCard, TabFlightCover, newTab, settleBackground, tabRequestReload, tabStartLoad, tabCommitLoad, tabFinishLoad, tabFailLoad, tabKickLoad, tabAdvanceLoad from "./tabs.contract"
 use SheetField, SearchSheet, MenuSheet, FindBar from "./sheets.contract"
 use BinCard, CloseAllAlert from "./close-all.contract"
 use SummarySheet, SummaryPage, SummaryStart, SummaryDoc, SummaryDone from "./summary.contract"
 use clearSiteData, ClearedSiteData from "@exact/browser"
 use languageModelAvailability, languageModelResponse, LanguageModelAvailability, LanguageModelResponse from "@exact/language-model"
-use TypeLg, TypeBase, Fly, SheetContent, SheetShell, sheetExit, BarSurface, BarGlassButton, chromeSpring, SheetPull, LoadBar, SwapSlot, BarFill, AddressHere, AddressAway, AddressPresent, AddressDismiss, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, GridShown, GridExiting, gridEnter, gridExit, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare, summaryFaviconAnim from "./design.contract"
+use TypeLg, TypeBase, Fly, flyTransition, SheetContent, SheetShell, sheetExit, BarSurface, BarGlassButton, chromeSpring, SheetPull, LoadBar, SwapSlot, BarFill, AddressHere, AddressAway, AddressPresent, AddressDismiss, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, GridShown, GridExiting, gridEnter, gridExit, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare, summaryFaviconAnim from "./design.contract"
 
 font "Inter"
   100 900 = "assets/fonts/InterVariable.ttf"
@@ -128,6 +128,7 @@ component ExactBrowser
   state flyX = 0
   state flyY = 0
   state flyScale = 1
+  state coverReady = false
   // The tabs button was pressed, and the page's snapshot is being taken.
   state leaving = false
   // A page finished loading: its snapshot is due.
@@ -285,9 +286,9 @@ component ExactBrowser
   derive sheetTaller = fullShown > restShown
   derive shown = sheetTall ? fullShown : restShown
   derive sheetBottom = shown - fullShown - 44
-  derive midX = open ? sheetX : inTabs ? paneX + (paneW - 120) / 2 : barX + 58
+  derive midX = open ? sheetX : inTabsBar ? paneX + (paneW - 120) / 2 : barX + 58
   derive midBottom = open ? sheetBottom : sideBottom
-  derive midW = open ? sheetW : inTabs ? 120 : barW - 116
+  derive midW = open ? sheetW : inTabsBar ? 120 : barW - 116
   derive midH = open ? fullShown + 44 : sideSize
   derive sheetTop = h - shown
   // The depth of the glass at the bottom of the summary sheet, including its 44-point bottom
@@ -310,8 +311,16 @@ component ExactBrowser
   // the iPhone Duo does. The grid starts below it: the inset, 4 points, the control, 28 points.
   derive gridInsetTop = max(viewport.safeAreaTop, 16)
   derive gridTop = gridInsetTop + 80
-  // The flying snapshot's bottom corners are its card's (`radius.xl`, 22 points) at the card's size.
-  derive flyRadius = 22 / flyScale
+  // Full-screen transform for `TabFlightCover` (`cardW x (44 + previewH)`, centered origin) so
+  // its preview fills `(0, pageTop, w, pageH)` and its 44 pt header sits warm just above `y = 0`.
+  derive flyFullScale = cardW > 0 ? w / cardW : 1
+  derive flyFullX = (w - cardW) / 2
+  derive flyFullY = pageTop - (22 + previewH / 2) + (previewH / 2 - 22) * flyFullScale
+  derive activeShot = match active { case some(t) => t.shot, case none => "" }
+  // Sync the bottom bar morph to the exact frame the zoom-out flight begins (skipping the 30 ms
+  // `"drop"` measurement frame while the full-screen cover hasn't started moving yet).
+  derive inTabsBar = inTabs and flight != "drop"
+  derive cardFlying = (flight == "drop" or flight == "down" or flight == "up") and not viewport.prefersReducedMotion
 
   task leave when leaving
     after(160, showGrid)
@@ -319,10 +328,14 @@ component ExactBrowser
     after(30, shrink)
   task revealPreview when pinching
     after(30, revealFirstSlot)
-  task takeOff when flight == "lift"
+  task takeOff when flight == "lift" and (coverReady or activeShot == "")
     after(30, rise)
-  task land when flight == "down" or flight == "up" key=flight
-    after(280, landed)
+  task takeOffFallback when flight == "lift"
+    after(120, rise)
+  task landDown when flight == "down"
+    after(340, landed)
+  task landUp when flight == "up"
+    after(400, landed)
   // The field takes focus right after the sheet's 270 ms layout transition finishes and releases
   // its display link: bringing the keyboard up while the layout transition is still ticking stalls
   // the main thread and drops frames mid-flight.
@@ -377,7 +390,7 @@ component ExactBrowser
   task armSheetClip when open and not sheetClip
     after(1, setSheetClip)
   task clearSheetClip when not open and sheetClip
-    after(220, unsetSheetClip)
+    after(260, unsetSheetClip)
   task resolveDevice when (summaryStep == "checking" or summaryStep == "checking-refused") and deviceChecked and current(device)
     after(1, finishDeviceCheck)
   task reapRetired when retiredTabs.length > 0 and not open and flight == "none" and not asking key=retiredTabs.length
@@ -420,6 +433,7 @@ component ExactBrowser
         flyX = 0
         flyY = 0
         flyScale = 1
+        coverReady = false
         privatePage = false
         pagerRestPrivate = false
         screen = "browse"
@@ -474,6 +488,10 @@ component ExactBrowser
     else if pinching and id == current
       pinchExpectedShots = 0
     if leaving and id == current and e.error == ""
+      flyX = flyFullX
+      flyY = flyFullY
+      flyScale = flyFullScale
+      coverReady = false
       flight = "cover"
   action androidShotDone
     match androidShot
@@ -482,6 +500,10 @@ component ExactBrowser
           let id = androidShotTab
           tabs = tabs.map(t => t.id == id ? BrowserTab(t, shot=res.path, shots=t.shots + 1) : t)
           if leaving and id == current
+            flyX = flyFullX
+            flyY = flyFullY
+            flyScale = flyFullScale
+            coverReady = false
             flight = "cover"
         else if pinching and androidShotTab == current
           pinchExpectedShots = 0
@@ -582,6 +604,7 @@ component ExactBrowser
           screen = "tabs"
           pagerRestPrivate = privatePage
   action coverLoaded
+    coverReady = true
     if flight == "cover"
       showGrid()
   action showGrid
@@ -589,27 +612,33 @@ component ExactBrowser
     screen = "tabs"
     privatePage = activePrivate
     pagerRestPrivate = activePrivate
-    flight = viewport.prefersReducedMotion ? "none" : "drop"
-  // The snapshot covers the screen; it goes to its card, where the card is drawn now.
-  // Offsets are relative to the screen center (`transform-origin="50% 50%"`) so iOS lowers the
-  // flight straight to Core Animation.
+    if viewport.prefersReducedMotion
+      flight = "none"
+    else
+      flyX = flyFullX
+      flyY = flyFullY
+      flyScale = flyFullScale
+      flight = "drop"
+  // The full tab card covers the screen (header warm above `y = 0`); it flies to its grid slot.
+  // Centered `transform-origin="50% 50%"` lowers translate and scale straight to Core Animation.
   action shrink
     let card = frame(`preview-${current}`)
-    if card.width > 0
-      flyX = card.x + card.width / 2 - w / 2
-      flyY = card.y + card.height / 2 - (pageTop + pageH / 2)
-      flyScale = card.width / w
+    if card.width > 0 and cardW > 0
+      flyX = card.x
+      flyY = card.y - 44
+      flyScale = card.width / cardW
       flight = "down"
     else
       flight = "none"
-  // The snapshot is on its card; the page takes the grid's place under it, and it goes to the
-  // screen.
+  // The full tab card rests on its grid slot; the page takes the grid's place under it, and the
+  // card expands smoothly until its preview fills the screen and its header clears `y = 0`.
   action rise
-    screen = "browse"
-    flyX = 0
-    flyY = 0
-    flyScale = 1
-    flight = "up"
+    if flight == "lift"
+      screen = "browse"
+      flyX = flyFullX
+      flyY = flyFullY
+      flyScale = flyFullScale
+      flight = "up"
   // A press while the page's snapshot is taken does nothing: the grid is about to show.
   action pressMiddle
     if not leaving
@@ -993,10 +1022,11 @@ component ExactBrowser
     tabs = tabs.map(t => t.id == id ? BrowserTab(t, seen=performanceNow()) : settleBackground(t))
     current = id
     let card = frame(`preview-${id}`)
-    if card.width > 0 and not viewport.prefersReducedMotion
-      flyX = card.x + card.width / 2 - w / 2
-      flyY = card.y + card.height / 2 - (pageTop + pageH / 2)
-      flyScale = card.width / w
+    if card.width > 0 and cardW > 0 and not viewport.prefersReducedMotion
+      flyX = card.x
+      flyY = card.y - 44
+      flyScale = card.width / cardW
+      coverReady = false
       flight = "lift"
     else
       landed()
@@ -1006,7 +1036,10 @@ component ExactBrowser
     flyX = 0
     flyY = 0
     flyScale = 1
+    coverReady = false
   action closeTab(id: string)
+    if flight != "none" and id == current
+      landed()
     let rest = recent.filter(t => t.id != id and t.private == privatePage)
     if tabs.length > 1
       retiredTabs = retiredTabs.concat(tabs.filter(t => t.id == id))
@@ -1109,8 +1142,8 @@ component ExactBrowser
           // Private tabs and regular tabs are two pages: a swipe, or a press on the control,
           // goes between them. @ref LLP 0001#tab-pager
           scroll id="pager" -exact-safe-area-ignore="container" position="absolute" left=0 top=0 width=w height=h display="flex" flex-direction="row" overflow-x="scroll" overflow-y="hidden" scroll-snap-type="x mandatory" scrollbar-width="none" scroll-timeline="--pager x" scrollLeft=(pagerRestPrivate ? 0 : w) scroll=paged testId="pager"
-            TabPage(id="page-private", tabs=privateTabs, current=current, landing=(pinching and activePrivate), flying=false, requireShots=pinchExpectedShots, still=viewport.prefersReducedMotion, android=android, empty="No private tabs", width=w, height=h, top=gridTop, padLeft=gridPadLeft, padRight=gridPadRight, columns=columns, cardWidth=cardW, previewHeight=previewH, hingeGap=hingeGap, away=awayIds, open=openTab, close=closeTab)
-            TabPage(id="page-regular", tabs=regularTabs, current=current, landing=(pinching and not activePrivate), flying=false, requireShots=pinchExpectedShots, still=viewport.prefersReducedMotion, android=android, empty="No tabs", width=w, height=h, top=gridTop, padLeft=gridPadLeft, padRight=gridPadRight, columns=columns, cardWidth=cardW, previewHeight=previewH, hingeGap=hingeGap, away=awayIds, open=openTab, close=closeTab)
+            TabPage(id="page-private", tabs=privateTabs, current=current, landing=(pinching and activePrivate), flying=(cardFlying and activePrivate), requireShots=pinchExpectedShots, still=viewport.prefersReducedMotion, android=android, empty="No private tabs", width=w, height=h, top=gridTop, padLeft=gridPadLeft, padRight=gridPadRight, columns=columns, cardWidth=cardW, previewHeight=previewH, hingeGap=hingeGap, away=awayIds, open=openTab, close=closeTab)
+            TabPage(id="page-regular", tabs=regularTabs, current=current, landing=(pinching and not activePrivate), flying=(cardFlying and not activePrivate), requireShots=pinchExpectedShots, still=viewport.prefersReducedMotion, android=android, empty="No tabs", width=w, height=h, top=gridTop, padLeft=gridPadLeft, padRight=gridPadRight, columns=columns, cardWidth=cardW, previewHeight=previewH, hingeGap=hingeGap, away=awayIds, open=openTab, close=closeTab)
         // The switcher sits at z-index 2 alongside the bottom bar so CloseAllAlert's flying cards
         // start and return underneath it cleanly without a 1-frame snap when cards are scrolled up.
         box class=(flight == "up" ? GridExiting : GridShown) position="absolute" left=0 top=0 width=w height=(gridInsetTop + 56) z-index=2 color-scheme="light" inert=(asking or flight == "up") animation=gridEnter(viewport.prefersReducedMotion, pinching) pointer-events="none" -exact-exit-animation=gridExit(viewport.prefersReducedMotion, pinching, android)
@@ -1136,15 +1169,13 @@ component ExactBrowser
             case none
               box display="none"
 
-      // A page's snapshot on its way between the screen and its card. It is drawn here, under the
-      // bar, and moves by a transform, so the bar stays over it. @ref LLP 0001#tab-flights
+      // The full tab card on its way between the screen and its grid slot, carrying its warm header
+      // and continuous frame under the bar so the title never slices or pops in. @ref LLP 0001#tab-flights
       if flight != "none" and not viewport.prefersReducedMotion
         match active
           case some(t)
-            if t.shot != ""
-              image t.shot load=coverLoaded class=Fly position="absolute" left=0 top=pageTop width=w height=pageH z-index=2 translate=`${flyX}px ${flyY}px` scale=flyScale border-radius=`0px 0px ${flyRadius}px ${flyRadius}px` object-fit="cover" object-position="top" alt="" pointer-events="none" testId="page-cover"
-            else
-              box class=Fly position="absolute" left=0 top=pageTop width=w height=pageH z-index=2 translate=`${flyX}px ${flyY}px` scale=flyScale border-radius=`0px 0px ${flyRadius}px ${flyRadius}px` background-color="color.background" pointer-events="none" testId="page-cover"
+            box class=Fly position="absolute" left=0 top=0 width=cardW height=(44 + previewH) z-index=2 opacity=(flight == "lift" ? 0 : 1) translate=`${flyX}px ${flyY}px` scale=flyScale transition=flyTransition(flight) pointer-events="none" color-scheme="light" testId="page-cover"
+              TabFlightCover(tab=t, width=cardW, previewHeight=previewH, loaded=coverLoaded)
           case none
             box
 
@@ -1167,8 +1198,8 @@ component ExactBrowser
       // one spring carries it between them. @ref LLP 0001#one-spring
       // A finger that pulls the sheet moves this layer. The middle surface morphs inside it.
       SheetPull(pull=pull, still=viewport.prefersReducedMotion, open=open, width=w, height=h)
-        column class=BarSurface glassInteractive=(not open) -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) pan=pullSheet panrelease=dropSheet touch-action=(android and open and (sheetTall or not sheetTaller) ? "pan-y" : "none") pointer-events=(findOpen ? "none" : "auto") opacity=(findOpen ? 0 : 1) inert=findOpen color-scheme="light" position="absolute" left=midX bottom=midBottom width=midW height=midH border-radius=midRadius corner-shape=(open ? "-exact-continuous" : "round") overflow=(open or sheetClip or activeLoadPhase != "idle" or page.platform != "ios" ? "clip" : "visible") -exact-glass-tint=(open ? (android ? "glass.sheet-android" : "glass.sheet") : inTabs ? "glass.accent" : android ? "glass.bar-android" : "transparent") box-shadow=(open ? (android ? "0 -12px 40px rgba(40, 10, 30, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.06)" : "0 -12px 40px rgba(40, 10, 30, 0.18)") : page.platform == "ios" ? "none" : inTabs ? "0 6px 16px rgba(0, 0, 0, 0.16)" : android ? "0 8px 24px rgba(40, 10, 20, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.08)" : "0 8px 24px rgba(40, 10, 20, 0.18)") testId="bar-middle-surface"
-          box class=BarFill background-color="color.accent" opacity=(inTabs and not open and page.platform != "ios" ? 0.8 : 0)
+        column class=BarSurface glassInteractive=(not open) -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) pan=pullSheet panrelease=dropSheet touch-action=(android and open and (sheetTall or not sheetTaller) ? "pan-y" : "none") pointer-events=(findOpen ? "none" : "auto") opacity=(findOpen ? 0 : 1) inert=findOpen color-scheme="light" position="absolute" left=midX bottom=midBottom width=midW height=midH border-radius=midRadius corner-shape=(open ? "-exact-continuous" : "round") overflow=(open or sheetClip or activeLoadPhase != "idle" or page.platform != "ios" ? "clip" : "visible") -exact-glass-tint=(open ? (android ? "glass.sheet-android" : "glass.sheet") : inTabsBar ? "glass.accent" : android ? "glass.bar-android" : "transparent") box-shadow=(open ? (android ? "0 -12px 40px rgba(40, 10, 30, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.06)" : "0 -12px 40px rgba(40, 10, 30, 0.18)") : page.platform == "ios" ? "none" : inTabsBar ? "0 6px 16px rgba(0, 0, 0, 0.16)" : android ? "0 8px 24px rgba(40, 10, 20, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.08)" : "0 8px 24px rgba(40, 10, 20, 0.18)") testId="bar-middle-surface"
+          box class=BarFill background-color="color.accent" opacity=(inTabsBar and not open and page.platform != "ios" ? 0.8 : 0)
           if open
             // What the sheet holds ends at the bottom of the screen, or at the keyboard's top. For
             // the resting search sheet, reserve `keyboard` from frame 0 so the keyboard arriving
@@ -1202,7 +1233,7 @@ component ExactBrowser
                   canvas surface=summaryGlass(-1, 0, glassBand, 1, 0) position="absolute" left=0 top=0 width=2 height=2 opacity=(android ? 0.004 : 0) pointer-events="none" aria-hidden=true
                     box width=2 height=2
           else
-            if inTabs
+            if inTabsBar
               button press=pressMiddle class=Bare -exact-press-scale=1 position="absolute" left=0 top=0 width=midW height=sideSize aria-label="New Tab" inert=asking -exact-hit-slop="4px" testId="bar-middle"
             else
               button press=pressMiddle class=Bare -exact-press-scale=1 position="absolute" left=48 top=0 width=(midW - 96) height=sideSize aria-label=`Address, ${hostOf(url)}` inert=asking -exact-hit-slop="4px" testId="bar-middle"
@@ -1217,8 +1248,8 @@ component ExactBrowser
           // favicon beside the URL, staying clear of the leading close and trailing refresh/stop
           // buttons. When composing a blank new tab, it stays at the pill's place and fades out
           // cleanly. @ref LLP 0001#address-flight @ref LLP 0003#top-row
-          row -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) position="absolute" left=(sheet == "search" and not composing ? sheetInsetLeft + 34 : sheet == "summary" and not composing ? sheetInsetLeft + 72 : sheet == "menu" and not composing ? sheetInsetLeft + 104 : inTabs ? 0 : 48) top=(open and not composing ? 16 : 0) width=(sheet == "search" and not composing ? contentW - 100 : sheet == "summary" and not composing ? contentW - 144 : sheet == "menu" and not composing ? contentW - 208 : inTabs ? midW : barW - 116 - 96) height=(open and not composing ? 52 : sideSize) align-items="center" justify-content=(sheet == "search" and not composing ? "flex-start" : "center") gap=(sheet == "summary" ? 8 : 6) pointer-events="none"
-            if not open and not inTabs and url != ""
+          row -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) position="absolute" left=(sheet == "search" and not composing ? sheetInsetLeft + 34 : sheet == "summary" and not composing ? sheetInsetLeft + 72 : sheet == "menu" and not composing ? sheetInsetLeft + 104 : inTabsBar ? 0 : 48) top=(open and not composing ? 16 : 0) width=(sheet == "search" and not composing ? contentW - 100 : sheet == "summary" and not composing ? contentW - 144 : sheet == "menu" and not composing ? contentW - 208 : inTabsBar ? midW : barW - 116 - 96) height=(open and not composing ? 52 : sideSize) align-items="center" justify-content=(sheet == "search" and not composing ? "flex-start" : "center") gap=(sheet == "summary" ? 8 : 6) pointer-events="none"
+            if not open and not inTabsBar and url != ""
               box display="flex"
                 box class=BesideLowercase
                   Icon(symbol=(isHttpsURL(url) ? "symbol:icon.lock-fill" : "symbol:icon.lock-open-fill"), size=13, color="-exact-label", weight=600)
@@ -1227,12 +1258,12 @@ component ExactBrowser
                 Favicon(src=activeIcon, letter=initial(url), size=18)
             box class=(sheet == "search" and composing ? AddressDismiss : AddressPresent)
               box class=(sheet == "search" and not composing ? AddressAway : AddressHere)
-                text (sheet == "menu" or sheet == "summary" ? shortAddress(url) : hostOf(url)) class=(inTabs ? AddressOut : AddressIn) color=(sheet == "menu" or sheet == "summary" ? "color.text" : "-exact-label") min-width=0 line-clamp=1 testId="address-label"
-          SwapSlot(shown=(inTabs and not open), still=viewport.prefersReducedMotion, ios=ios)
+                text (sheet == "menu" or sheet == "summary" ? shortAddress(url) : hostOf(url)) class=(inTabsBar ? AddressOut : AddressIn) color=(sheet == "menu" or sheet == "summary" ? "color.text" : "-exact-label") min-width=0 line-clamp=1 testId="address-label"
+          SwapSlot(shown=(inTabsBar and not open), still=viewport.prefersReducedMotion, ios=ios)
             Icon(symbol="symbol:add", size=20, color="color.on-accent", weight=400)
 
-      button press=pressLeft hatch="open-tabs" class=BarGlassButton glassInteractive=true -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) opacity=(findOpen ? 0 : 1) pointer-events=(findOpen ? "none" : "auto") color-scheme="light" position="absolute" left=leftX bottom=sideBottom width=sideSize height=sideSize z-index=2 border-radius=(sideSize / 2) -exact-glass-tint=(inTabs ? "glass.control" : android ? "glass.bar-android" : "transparent") box-shadow=(android ? (inTabs ? "0 4px 12px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.06)" : "0 8px 24px rgba(40, 10, 20, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.08)") : "none") aria-label=(inTabs ? "Close All Tabs" : "Tabs") inert=(open or asking or findOpen) -exact-hit-slop="4px" testId="bar-left"
-        SwapSlot(shown=(not inTabs), still=viewport.prefersReducedMotion, ios=ios)
+      button press=pressLeft hatch="open-tabs" class=BarGlassButton glassInteractive=true -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) opacity=(findOpen ? 0 : 1) pointer-events=(findOpen ? "none" : "auto") color-scheme="light" position="absolute" left=leftX bottom=sideBottom width=sideSize height=sideSize z-index=2 border-radius=(sideSize / 2) -exact-glass-tint=(inTabsBar ? "glass.control" : android ? "glass.bar-android" : "transparent") box-shadow=(android ? (inTabsBar ? "0 4px 12px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.06)" : "0 8px 24px rgba(40, 10, 20, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.08)") : "none") aria-label=(inTabs ? "Close All Tabs" : "Tabs") inert=(open or asking or findOpen) -exact-hit-slop="4px" testId="bar-left"
+        SwapSlot(shown=(not inTabsBar), still=viewport.prefersReducedMotion, ios=ios)
           // The two most recent tabs, the front one on top.
           box width=26 height=26 position="relative"
             box class=Thumbnail left=1 top=7 rotate="-18deg" background-color="thumbnail.behind"
@@ -1251,11 +1282,11 @@ component ExactBrowser
                       image t.shot width=15 height=17 object-fit="cover" object-position="top" alt=""
                   case none
                     box
-        SwapSlot(shown=inTabs, still=viewport.prefersReducedMotion, ios=ios)
+        SwapSlot(shown=inTabsBar, still=viewport.prefersReducedMotion, ios=ios)
           Icon(symbol="symbol:icon.xmark-square", size=19, color="color.text", weight=500)
 
-      button press=pressRight class=BarGlassButton glassInteractive=true -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) opacity=(findOpen ? 0 : 1) pointer-events=(findOpen ? "none" : "auto") color-scheme="light" position="absolute" left=rightX bottom=sideBottom width=sideSize height=sideSize z-index=2 border-radius=(sideSize / 2) -exact-glass-tint=(inTabs ? "glass.control" : android ? "glass.bar-android" : "transparent") box-shadow=(android ? (inTabs ? "0 4px 12px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.06)" : "0 8px 24px rgba(40, 10, 20, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.08)") : "none") aria-label=(inTabs ? "Done" : "New Tab") inert=(open or asking or findOpen) -exact-hit-slop="4px" testId="bar-right"
-        SwapSlot(shown=(not inTabs), still=viewport.prefersReducedMotion, ios=ios)
+      button press=pressRight class=BarGlassButton glassInteractive=true -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) opacity=(findOpen ? 0 : 1) pointer-events=(findOpen ? "none" : "auto") color-scheme="light" position="absolute" left=rightX bottom=sideBottom width=sideSize height=sideSize z-index=2 border-radius=(sideSize / 2) -exact-glass-tint=(inTabsBar ? "glass.control" : android ? "glass.bar-android" : "transparent") box-shadow=(android ? (inTabsBar ? "0 4px 12px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.06)" : "0 8px 24px rgba(40, 10, 20, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.08)") : "none") aria-label=(inTabs ? "Done" : "New Tab") inert=(open or asking or findOpen) -exact-hit-slop="4px" testId="bar-right"
+        SwapSlot(shown=(not inTabsBar), still=viewport.prefersReducedMotion, ios=ios)
           Icon(symbol="symbol:add", size=20, color="-exact-label", weight=400)
-        SwapSlot(shown=inTabs, still=viewport.prefersReducedMotion, ios=ios)
+        SwapSlot(shown=inTabsBar, still=viewport.prefersReducedMotion, ios=ios)
           Icon(symbol="symbol:checkmark", size=18, color="color.text", weight=600)

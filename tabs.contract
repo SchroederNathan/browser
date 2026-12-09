@@ -78,7 +78,7 @@ component TabCard
     loadedShot = tab.shot
   view
     // The preview has the screen's aspect ratio, so a page's snapshot lands in it uncropped.
-    box id=`card-${faceId}` class=TabCardFrame width=width height=(44 + previewHeight) box-shadow=(selected ? "shadow.card-selected" : "none") opacity=(away ? 0 : 1) pointer-events=(away ? "none" : "auto") testId=`tab-${faceId}`
+    box id=`card-${faceId}` class=TabCardFrame width=width height=(44 + previewHeight) box-shadow=(selected ? "shadow.card-selected" : "none") opacity=(away ? 0 : 1) testId=`tab-${faceId}`
       column class=TabCardSurface width=width height=(44 + previewHeight) box-shadow=(selected ? "none" : "shadow.card")
         row height=44 flex-shrink=0 align-items="center" padding-left=12 border-bottom-width=(selected ? 0 : 1) border-bottom-style="solid" border-bottom-color="neutral-200"
           button press=open(tab.id) class=Bare flex=1 min-width=0 height=44 display="flex" align-items="center" gap=8 aria-label=nameOf(tab) testId=`tab-open-${faceId}`
