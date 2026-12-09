@@ -266,8 +266,10 @@ internal class TabOverviewPinch {
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
-                    val s = currentScale.coerceAtLeast(0.15f)
-                    val corner = if (s >= 0.995f) 0f else radiusPx / s
+                    val s = currentScale.coerceIn(0.15f, 1f)
+                    val cardScale = (target?.frame?.width()?.let { (it * density) / pageWidthPx.coerceAtLeast(1f) } ?: 0.45f).coerceIn(0.15f, 0.95f)
+                    val p = ((1f - s) / (1f - cardScale)).coerceIn(0f, 1f)
+                    val corner = (radiusPx * p) / s.coerceAtLeast(cardScale)
                     outline.setRoundRect(0, 0, view.width, view.height, corner)
                 }
             }

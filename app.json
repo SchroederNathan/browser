@@ -66,6 +66,18 @@
     "pinch-header": [
       "ios"
     ],
+    "pinch-frame": [
+      "ios"
+    ],
+    "pinch-surface": [
+      "ios"
+    ],
+    "flight-frame": [
+      "ios"
+    ],
+    "flight-surface": [
+      "ios"
+    ],
     "pinch-target": [
       "ios",
       "android"
@@ -134,8 +146,10 @@
     "covered",
     "desktop",
     "find",
+    "flight",
     "home",
     "overview",
+    "scale",
     "src",
     "top",
     "url"

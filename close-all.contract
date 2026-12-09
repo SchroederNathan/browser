@@ -2,7 +2,7 @@
 // grid into a stack and sink into a frosted bin. On Close they drop into the bin and the alert
 // leaves; on Cancel they fly back to their places in the grid. @ref LLP 0001#close-all
 use Icon from "./icons.contract"
-use BrowserTab, TabFace from "./tabs.contract"
+use BrowserTab, TabFace, iconOf from "./tabs.contract"
 use Bare, TypeLg, WashIn, WashOut, BlurWashIn, BlurWashOut, ScaleIn, ScaleOut, FadeIn, FadeOut, BinIn, BinOut, ArcRise, ArcSink, CardIn, CardBack, CardHold, CardFall from "./design.contract"
 
 // A card in the stack, and where it was in the grid when the alert opened.
@@ -40,6 +40,7 @@ component CloseAllAlert
     safeBottom: number
     cardWidth: number
     previewHeight: number
+    warmIcons: string[]
     confirm: action
     cancel: action
   // The bin's size follows the screen's height; the cards take the scale that fits them in it.
@@ -116,7 +117,7 @@ component CloseAllAlert
                 translate=(home ? `${c.at.x}px ${c.at.y}px` : `${centerX + fanX(i, n) - cardWidth / 2}px ${rim - peek + fanY(i, n) + cardH * stackScale / 2 - cardH / 2}px`)
                 scale=(home ? 1 : stackScale)
                 rotate=(home ? "0deg" : `${fanTurn(i, n)}deg`)
-                TabFace(tab=c.tab, selected=(c.tab.id == current), width=cardWidth, previewHeight=previewHeight)
+                TabFace(tab=c.tab, selected=(c.tab.id == current), width=cardWidth, previewHeight=previewHeight, warmIcon=warmIcons.includes(iconOf(c.tab)))
       image "assets/wastebasket.png" class=(shown ? BinIn : BinOut) left=binL top=rim width=binW height=binH object-fit="contain" alt="" pointer-events="none" testId="close-all-bin"
       // The non-interactive header and note scale cleanly on Core Animation (`ScaleIn`/`ScaleOut`);
       // the interactive Cancel button sits as a sibling so its fade stays CA-lowered too.

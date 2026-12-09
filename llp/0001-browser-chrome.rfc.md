@@ -613,10 +613,22 @@ content under the bar again.
 ## Tab flights
 
 A full-resolution tab card (`TabFlightCover`: laid out at screen width `w x (flyHeaderH + flyPreviewH)`
-with `flyK = w / cardW`, rounded continuous frame, selected border-shadow `shadow.card-selected-flight`,
+with `flyK = w / cardW`, rounded continuous frame, `scaleK`-scaled three-layer selected border-shadow
+`cardSelectedFlightShadow(scaleK)` matching `shadow.card-selected` on every column count,
 44-point-equivalent warm header with favicon, title and close glyph, and the full-screen page
 snapshot) flies between the screen (`scale=1`) and its grid slot (`scale=cardW / w`) under the bar,
-so the bar stays over it at every moment (requirement 26). Scaling DOWN from full screen keeps
+so the bar stays over it at every moment (requirement 26). On iOS, `FlightCardChrome`
+(`flight-frame`/`flight-surface` for tap flights and `pinch-frame`/`pinch-surface` for pinch)
+keeps the underlying Contract frame at static `border-radius=0` / `box-shadow="none"` so Exact never
+overwrites corner clipping mid-flight, and drives scale-compensated screen-space continuous corner
+radius (`0 <-> 22 pt` visually, `22 * p / currentScale` locally, clipping content overflow on every
+frame without mid-flight overshoot) plus the exact screen-space three-layer `shadow.card-selected`
+box-shadow (`2 pt` ring and `0 2 4 -1` / `0 4 10 0` elevation scaled by `1 / currentScale`, fading
+smoothly to `0` at full screen so no border-shadow arcs or thick strokes appear in the corners on
+iPhone Duo or iPhone): locked to Core Animation's live presentation transform on `360 ms
+smooth-ease-out` zoom-out (`down`), `400 ms smooth-ease-out` zoom-in (`up`), 1:1 finger scale during
+pinch tracking, and critically-damped spring (`stiffness=420, damping=41`) on pinch settle/cancel.
+Scaling DOWN from full screen keeps
 `<image>` decoded at full 3x Retina sharpness with zero blur and zero 2-pixel shift when covering
 or uncovering the live `WKWebView`, and keeps header typography, icons, and corners razor-sharp
 throughout the flight. The cover is placed in the root after the grid and top switcher (`z-index=2`)
@@ -635,8 +647,15 @@ teardown. Reduce Motion fades the grid instead and does not wait for capture.
 
 The underlying `TabCard` stays mounted at `opacity=0` during both tap zoom-out (`drop`/`down`) and
 pinch-to-tabs (`pinching`), keeping its preview raster and `Favicon` decoded and warm before
-handoff; `TabFlightCard`, `TabFlightCover`, and `TabFace` wrap their header icon and title in the
-same flex container proportions as `TabCard` so text truncation never jumps at handoff. `flyX`,
+handoff. While browsing and across grid mount (`not inTabs or pinching or flight == "drop" or
+flight == "down"`), a non-interactive `opacity=0` cache-keeper behind the active page holds live
+card-sized (`cardW x previewH`) `<image>` views and `18x18` favicons for the first viewport of tabs
+(`columns * 2`), preventing Exact's `SessionRest.trimCold` from evicting mutable `app:/cache/`
+decodes so `RasterLoader.mountPass` paints every visible tab preview and warmed `Favicon` on frame 0
+with zero blank-white or fallback-letter flashes. `TabCard`, `TabFlightCard`, `TabFlightCover`,
+and `TabFace` pin `font-optical-sizing="none"` (locking `InterVariable`'s `opsz` axis to its
+14-point Text metrics even at `14 * scaleK`) with matching scaled `line-height` and flex proportions
+so title width, baseline, and truncation never shift at handoff. `flyX`,
 `flyY` and `flyScale` return to their resting defaults when a flight ends. A press on the pill or
 one of its controls does nothing while the tabs button waits for the snapshot: `[observed]` on the
 web host that press opened a sheet over the grid that was about to show, and an address entered
@@ -687,8 +706,15 @@ goes above that layer. So the flying page covered the bar until it landed.
 `[observed]` Without the wait for the picture, the grid showed for one frame before the new
 snapshot was drawn over it.
 
-*Agent decision.* The snapshot's bottom corners take the card's radius at the card's size, and the
-value changes at once when a flight starts: a radius does not animate.
+*Agent decision.* On iOS, `FlightCardChrome` animates scale-compensated screen-space `cornerRadius`
+from `0` (full screen) to `22 pt` (card slot, `22 * p / currentScale` locally) with continuous
+corner clipping and syncs the scale-compensated three-layer `shadow.card-selected` shadow paths on
+every frame (locked to Core Animation's live presentation transform on `smooth-ease-out` tap
+flights, 1:1 finger tracking plus critically-damped spring on pinch) so full-screen frames show zero
+corner cutouts, mid-flight corners never overshoot `22 pt`, the border ring stays a uniform `2 pt`
+on iPhone Duo and iPhone, and landing matches `TabCard`'s `shadow.card-selected` pixel-identically.
+Android's `PinchHatch` interpolates its rounded-rect outline monotonically from `0` to `22 dp`
+screen-space across pinch progress.
 
 ## Close all
 
