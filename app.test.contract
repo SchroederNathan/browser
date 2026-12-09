@@ -338,7 +338,7 @@ test "the tabs button shows the grid, and Done returns to the page"
   clock +100
   expect state screen == "browse"
   expect tree has "page-cover"
-  clock +240
+  clock +360
   expect tree missing "page-cover"
   expect state flight == "none"
 

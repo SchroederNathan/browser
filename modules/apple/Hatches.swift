@@ -24,12 +24,9 @@ final class AppHatches: ExactModule {
         if element.hatch == .page { pageHatch(element) }
         #if os(iOS)
         if element.hatch == .openTabs { pinch.button = element }
-        if element.hatch == .pinchStage { pinch.stage = element }
+        if element.hatch == .pinchStage { pinch.stageUpdated(element) }
         if element.hatch == .pinchFace, element.data[.overview] == "flight" { pinch.face = element }
-        if element.hatch == .pinchTarget {
-            if element.data[.overview] == "first" { pinch.target = element }
-            else if pinch.target === element { pinch.target = nil }
-        }
+        if element.hatch == .pinchTarget { pinch.targetUpdated(element) }
         if element.hatch == .page { pinch.update(element) }
         if element.hatch == .closeAllBlur { closeAllBlurHatch(element) }
         #endif
@@ -82,6 +79,10 @@ private final class TabOverviewPinch: NSObject, UIGestureRecognizerDelegate {
     private var pivot = CGPoint.zero
     private var startAngle: CGFloat = 0
     private var settling = false
+    private var awaitingReady = false
+    private var awaitingCommit = false
+    private var readyFallback: DispatchWorkItem?
+    private var commitFallback: DispatchWorkItem?
     private(set) weak var page: ExactElement?
     private lazy var gesture: UIPinchGestureRecognizer = {
         let gesture = UIPinchGestureRecognizer(target: self, action: #selector(track(_:)))
@@ -89,6 +90,24 @@ private final class TabOverviewPinch: NSObject, UIGestureRecognizerDelegate {
         gesture.delegate = self
         return gesture
     }()
+
+    func stageUpdated(_ element: ExactElement) {
+        stage = element
+        if awaitingCommit && element.data[.overview] != "pinching" {
+            finishCleanup()
+        }
+    }
+
+    func targetUpdated(_ element: ExactElement) {
+        if element.data[.overview] == "first" {
+            target = element
+            if awaitingReady && element.data[.active] == "true" {
+                commitHandoff()
+            }
+        } else if target === element {
+            target = nil
+        }
+    }
 
     func update(_ element: ExactElement) {
         guard element.data[.overview] == "ready", let web = element.platform as? WKWebView else {
@@ -104,14 +123,54 @@ private final class TabOverviewPinch: NSObject, UIGestureRecognizerDelegate {
     }
 
     func detach() {
-        let wasTracking = picture != nil
+        let shouldReleaseContract = picture != nil && !awaitingCommit
+        finishCleanup()
+        gesture.view?.removeGestureRecognizer(gesture)
+        page = nil
+        if shouldReleaseContract { stage?.click() }
+    }
+
+    private func completeSettle(for settledPicture: UIView, commit: Bool) {
+        guard picture === settledPicture else { return }
+        if commit && target?.data[.active] != "true" {
+            awaitingReady = true
+            readyFallback?.cancel()
+            let fallback = DispatchWorkItem { [weak self] in
+                self?.commitHandoff()
+            }
+            readyFallback = fallback
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: fallback)
+            return
+        }
+        commitHandoff()
+    }
+
+    private func commitHandoff() {
+        readyFallback?.cancel()
+        readyFallback = nil
+        awaitingReady = false
+        guard settling, !awaitingCommit else { return }
+        awaitingCommit = true
+        commitFallback?.cancel()
+        let fallback = DispatchWorkItem { [weak self] in
+            self?.finishCleanup()
+        }
+        commitFallback = fallback
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: fallback)
+        stage?.click()
+    }
+
+    private func finishCleanup() {
+        readyFallback?.cancel()
+        readyFallback = nil
+        commitFallback?.cancel()
+        commitFallback = nil
+        awaitingReady = false
+        awaitingCommit = false
         resetProjection()
         picture?.removeFromSuperview()
         picture = nil
         settling = false
-        gesture.view?.removeGestureRecognizer(gesture)
-        page = nil
-        if wasTracking { stage?.click() }
     }
 
     private func resetProjection() {
@@ -220,15 +279,8 @@ private final class TabOverviewPinch: NSObject, UIGestureRecognizerDelegate {
             let commit = pinch.state == .ended && pinch.scale <= 0.75 && button?.isLive == true
             let card = commit ? firstSlot(in: layer) : nil
             if commit { button?.click() }
-            let finish = { [weak self] in
-                guard let self, self.picture === picture else { return }
-                self.picture = nil
-                self.stage?.click()
-                DispatchQueue.main.async {
-                    self.resetProjection()
-                    picture.removeFromSuperview()
-                    self.settling = false
-                }
+            let finish: () -> Void = { [weak self] in
+                self?.completeSettle(for: picture, commit: commit)
             }
             if faceRect != nil {
                 let destination = card ?? pageRect

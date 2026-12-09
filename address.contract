@@ -33,4 +33,4 @@ component Favicon
         column position="absolute" left=0 top=0 width=size height=size align-items="center" justify-content="center" background-color="neutral-900"
           text letter font-size=(size * 0.55) font-weight=700 color="paper-white"
       // Until it loads, the icon is one point and clear, so it does not cover the letter.
-      image src load=shown position="absolute" left=0 top=0 width=(loaded ? size : 1) height=(loaded ? size : 1) opacity=(loaded ? 1 : 0) object-fit="cover" alt=""
+      image src load=shown position="absolute" left=0 top=0 width=(loaded ? size : 1) height=(loaded ? size : 1) opacity=(loaded ? 1 : 0) transition="opacity 150ms cubic-bezier(0.22, 1, 0.36, 1)" object-fit="cover" alt=""
