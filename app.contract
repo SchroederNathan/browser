@@ -311,11 +311,16 @@ component ExactBrowser
   // the iPhone Duo does. The grid starts below it: the inset, 4 points, the control, 28 points.
   derive gridInsetTop = max(viewport.safeAreaTop, 16)
   derive gridTop = gridInsetTop + 80
-  // Full-screen transform for `TabFlightCover` (`cardW x (44 + previewH)`, centered origin) so
-  // its preview fills `(0, pageTop, w, pageH)` and its 44 pt header sits warm just above `y = 0`.
-  derive flyFullScale = cardW > 0 ? w / cardW : 1
-  derive flyFullX = (w - cardW) / 2
-  derive flyFullY = pageTop - (22 + previewH / 2) + (previewH / 2 - 22) * flyFullScale
+  // Full-resolution geometry for `TabFlightCard` and `TabFlightCover`: laid out at screen width
+  // (`scale=1` at full screen, scaling DOWN to `cardW / w`) so `<image>` and `snapshotView` stay
+  // at native 3x Retina resolution with zero blur and zero 2 px rounding shift.
+  derive flyK = cardW > 0 ? w / cardW : 1
+  derive flyHeaderH = 44 * flyK
+  derive flyPreviewH = previewH * flyK
+  derive flyCardH = flyHeaderH + flyPreviewH
+  derive flyFullScale = 1
+  derive flyFullX = 0
+  derive flyFullY = pageTop - flyHeaderH
   derive activeShot = match active { case some(t) => t.shot, case none => "" }
   // Sync the bottom bar morph to the exact frame the zoom-out flight begins (skipping the 30 ms
   // `"drop"` measurement frame while the full-screen cover hasn't started moving yet).
@@ -333,9 +338,9 @@ component ExactBrowser
   task takeOffFallback when flight == "lift"
     after(120, rise)
   task landDown when flight == "down"
-    after(340, landed)
+    after(380, landed)
   task landUp when flight == "up"
-    after(400, landed)
+    after(420, landed)
   // The field takes focus right after the sheet's 270 ms layout transition finishes and releases
   // its display link: bringing the keyboard up while the layout transition is still ticking stalls
   // the main thread and drops frames mid-flight.
@@ -619,14 +624,15 @@ component ExactBrowser
       flyY = flyFullY
       flyScale = flyFullScale
       flight = "drop"
-  // The full tab card covers the screen (header warm above `y = 0`); it flies to its grid slot.
-  // Centered `transform-origin="50% 50%"` lowers translate and scale straight to Core Animation.
+  // The full-resolution tab card covers the screen (`scale=1`, header hidden above `y = 0`); it
+  // scales down to its grid slot while its header fades in smoothly once below the status bar.
   action shrink
     let card = frame(`preview-${current}`)
-    if card.width > 0 and cardW > 0
-      flyX = card.x
-      flyY = card.y - 44
-      flyScale = card.width / cardW
+    if card.width > 0 and w > 0
+      let s = card.width / w
+      flyX = card.x - (w / 2) * (1 - s)
+      flyY = card.y - (flyCardH / 2) * (1 - s) - flyHeaderH * s
+      flyScale = s
       flight = "down"
     else
       flight = "none"
@@ -1022,10 +1028,11 @@ component ExactBrowser
     tabs = tabs.map(t => t.id == id ? BrowserTab(t, seen=performanceNow()) : settleBackground(t))
     current = id
     let card = frame(`preview-${id}`)
-    if card.width > 0 and cardW > 0 and not viewport.prefersReducedMotion
-      flyX = card.x
-      flyY = card.y - 44
-      flyScale = card.width / cardW
+    if card.width > 0 and w > 0 and not viewport.prefersReducedMotion
+      let s = card.width / w
+      flyX = card.x - (w / 2) * (1 - s)
+      flyY = card.y - (flyCardH / 2) * (1 - s) - flyHeaderH * s
+      flyScale = s
       coverReady = false
       flight = "lift"
     else
@@ -1164,18 +1171,19 @@ component ExactBrowser
         if (not inTabs or pinching) and not viewport.prefersReducedMotion
           match active
             case some(t)
-              box position="absolute" left=(0 - w) top=0 width=cardW inert=true color-scheme="light"
-                TabFlightCard(tab=t, width=cardW, previewHeight=previewH)
+              box position="absolute" left=(w + 32) top=0 width=w inert=true color-scheme="light"
+                TabFlightCard(tab=t, width=w, headerHeight=flyHeaderH, previewHeight=flyPreviewH, scaleK=flyK)
             case none
               box display="none"
 
-      // The full tab card on its way between the screen and its grid slot, carrying its warm header
-      // and continuous frame under the bar so the title never slices or pops in. @ref LLP 0001#tab-flights
+      // The full-resolution tab card on its way between the screen (`scale=1`) and its grid slot
+      // (`scale=cardW/w`), scaling down cleanly under the bar while its header fades smoothly.
+      // @ref LLP 0001#tab-flights
       if flight != "none" and not viewport.prefersReducedMotion
         match active
           case some(t)
-            box class=Fly position="absolute" left=0 top=0 width=cardW height=(44 + previewH) z-index=2 opacity=(flight == "lift" ? 0 : 1) translate=`${flyX}px ${flyY}px` scale=flyScale transition=flyTransition(flight) pointer-events="none" color-scheme="light" testId="page-cover"
-              TabFlightCover(tab=t, width=cardW, previewHeight=previewH, loaded=coverLoaded)
+            box class=Fly position="absolute" left=0 top=0 width=w height=flyCardH z-index=2 opacity=(flight == "lift" or flight == "cover" ? 0 : 1) translate=`${flyX}px ${flyY}px` scale=flyScale transition=flyTransition(flight) pointer-events="none" color-scheme="light" testId="page-cover"
+              TabFlightCover(tab=t, width=w, headerHeight=flyHeaderH, previewHeight=flyPreviewH, scaleK=flyK, flight=flight, loaded=coverLoaded)
           case none
             box
 
