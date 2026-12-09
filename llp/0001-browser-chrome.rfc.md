@@ -39,7 +39,9 @@ These come from the request. `[confirmed]` Nathan Schroeder, 2026-11-25.
    alert is the app's own now: see "Close all".)
 8. A card has the aspect ratio of the device's current layout.
 9. The app follows the Paper design system, and the code has a design system.
-10. Controls for features that are not built yet are on screen and do nothing. `TODO.md` lists them.
+10. Unbuilt controls are kept off screen so no non-functional buttons ship (App Store Guideline 2.1).
+    `TODO.md` tracks planned features (`voice`, `menu-reader`, `menu-translate`) until built. Pin Tab
+    (`menu-pin`) is implemented and keeps pinned tabs at the start of the grid.
 
 These come from the second request. `[confirmed]` Nathan Schroeder, 2026-11-25.
 
@@ -300,10 +302,9 @@ The field's keyboard is the web search keyboard (`inputmode="search"`), which ha
 period key (requirement 17). `[observed]` On the simulator the URL keyboard (`inputmode="url"`) has
 no space key, so a person could not type the words of a search.
 
-The field's trailing control is the microphone while the field is empty and a clear button while it
-holds text (requirement 18). The two pictures trade places as the bar's pictures do (`PictureIn`,
-`PictureOut`), and only the one that shows takes a press. A press on the clear button empties the
-field and keeps the keyboard up. A sheet for the current page opens with the page's address in the
+The field's trailing control is the clear button while it holds text (requirement 18; the unbuilt
+microphone control stays hidden until voice search is implemented). A press on the clear button empties
+the field and keeps the keyboard up. A sheet for the current page opens with the page's address in the
 field, so it opens with the clear button.
 
 ### Sheet insets

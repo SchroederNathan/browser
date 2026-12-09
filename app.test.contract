@@ -243,12 +243,47 @@ test "a pull down on a tall sheet's list moves the sheet, and the list stays at 
   expect state sheetTall == false
   expect state sheet == "menu"
 
-test "a control that is not built yet changes nothing"
+test "Pin Tab pins and unpins a tab at the start of the grid"
   tap "bar-menu"
   clock settle
+  expect text "menu-pin" == "Pin Tab"
   tap "menu-pin"
-  expect state sheet == "menu"
-  expect state tabs.length == 1
+  expect state sheet == "none"
+  expect state tabs.0.pinned == true
+  clock settle
+  tap "bar-left"
+  clock +400
+  clock settle
+  tap "bar-middle"
+  type "address" "example.com"
+  type "address" key "Enter"
+  clock settle
+  tap "bar-left"
+  clock +400
+  clock settle
+  expect tree has "tab-pin-1"
+  expect layout "tab-1" right <= layout "tab-2" left
+  tap "tab-open-1"
+  clock +400
+  clock settle
+  tap "bar-menu"
+  clock settle
+  expect text "menu-pin" == "Unpin Tab"
+  tap "menu-pin"
+  expect state sheet == "none"
+  expect state tabs.0.pinned == false
+
+test "the search sheet and page menu omit unbuilt placeholder controls"
+  tap "bar-middle"
+  clock settle
+  tap "clear"
+  expect tree missing "voice"
+  tap "scrim"
+  clock settle
+  tap "bar-menu"
+  clock settle
+  expect tree missing "menu-reader"
+  expect tree missing "menu-translate"
 
 // The page's summary. @ref LLP 0003
 test "Summarize turns the page menu into the summary sheet, and its close button returns to the menu"

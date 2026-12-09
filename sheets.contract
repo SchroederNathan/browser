@@ -75,13 +75,8 @@ component SheetField
         button press=redoSummary class=Bare position="absolute" left=0 top=0 width=40 height=40 pointer-events=(busy ? "none" : "auto") aria-hidden=busy aria-label="Summarize Again" -exact-hit-slop="4px" testId="summary-redo"
           box class=(busy ? PictureOut : PictureIn)
             Icon(symbol="symbol:refresh", size=17, color="color.text", weight=500)
-      // The microphone while the field is empty, the clear button while it holds text. Both stay
-      // mounted and trade places; only the one that shows takes a press. @ref LLP 0001#sheets
-      box class=(editing ? TrailingIn : TrailingOut) position="absolute" right=6 top=4 width=44 height=44 inert=(not editing)
-        // TODO(TODO.md#voice-search): start dictation.
-        button class=Bare position="absolute" left=0 top=0 width=44 height=44 pointer-events=(draft == "" ? "auto" : "none") aria-hidden=(draft != "") aria-label="Voice Search" -exact-hit-slop="2px" testId="voice"
-          box class=(draft == "" ? PictureIn : PictureOut)
-            Icon(symbol="symbol:microphone", size=18, color="color.text-secondary", weight=500)
+      // The clear button while the field holds text. @ref LLP 0001#sheets
+      box class=(editing ? TrailingIn : TrailingOut) position="absolute" right=6 top=4 width=44 height=44 inert=(not editing or draft == "")
         button press=fill("") class=Bare position="absolute" left=0 top=0 width=44 height=44 pointer-events=(draft == "" ? "none" : "auto") aria-hidden=(draft == "") aria-label="Clear" -exact-hit-slop="2px" testId="clear"
           box class=(draft == "" ? PictureOut : PictureIn)
             Icon(symbol="symbol:icon.xmark-circle-fill", size=18, color="color.text-secondary", weight=500)
@@ -146,7 +141,8 @@ component MenuSheet
     canRequestDesktop: bool
     desktopSite: bool
     toggleDesktopSite: action
-    later: action
+    pinned: bool
+    togglePin: action
     summarize: action
     percent: number
     site: string
@@ -161,17 +157,13 @@ component MenuSheet
         MenuRow(symbol="symbol:icon.textformat-size", label=`Reset Zoom to 100% (now ${percent}%)`, last=true, danger=false, press=setZoom(100), id="settings-reset-zoom")
     else
       column gap=18 testId="menu-sheet"
-        // TODO(TODO.md#page-menu): Pin Tab does nothing yet.
         row flex-shrink=0 gap="space-3"
           if canFind
             MenuTile(symbol="symbol:icon.doc-text-magnifyingglass", label="Find on Page", press=findOnPage, id="menu-find")
           MenuTile(symbol="symbol:sparkles", label="Summarize", press=summarize, id="menu-summarize")
-          MenuTile(symbol="symbol:pin", label="Pin Tab", press=later, id="menu-pin")
+          MenuTile(symbol="symbol:pin", label=(pinned ? "Unpin Tab" : "Pin Tab"), press=togglePin, id="menu-pin")
           MenuTile(symbol="symbol:share", label="Share", press=sharePage, id="menu-share")
-        // TODO(TODO.md#page-menu): Reader Mode and Translate do nothing yet.
         column flex-shrink=0 class=Group
-          MenuRow(symbol="symbol:article", label="Reader Mode", last=false, danger=false, press=later, id="menu-reader")
-          MenuRow(symbol="symbol:globe", label="Translate", last=false, danger=false, press=later, id="menu-translate")
           row height=54 align-items="center" gap=14 padding-left=18 padding-right=10 border-bottom-width=(canRequestDesktop ? 1 : 0) border-bottom-style="solid" border-bottom-color="color.border"
             row width=24 justify-content="center" flex-shrink=0
               Icon(symbol="symbol:icon.textformat-size", size=17, color="color.text", weight=500)

@@ -203,7 +203,8 @@ component ExactBrowser
   derive site = zoomSite(url)
   derive percent = zoomFor(activePrivate ? privateZooms : siteZooms, site)
   derive recent = sortBy(tabs, t => t.seen, "desc")
-  derive gridOrder = sortBy(tabs, t => t.gridRank, "desc")
+  derive rankedOrder = sortBy(tabs, t => t.gridRank, "desc")
+  derive gridOrder = rankedOrder.filter(t => t.pinned).concat(rankedOrder.filter(t => not t.pinned))
   derive visibleOrder = pinching ? gridOrder.filter(t => t.id == current).concat(gridOrder.filter(t => t.id != current)) : gridOrder
   derive mountedTabs = tabs.concat(retiredTabs)
   derive regularTabs = visibleOrder.filter(t => not t.private)
@@ -274,7 +275,7 @@ component ExactBrowser
   // A sheet's top is never above the status bar and 8 points. At rest the search sheet shows its
   // field and the recent entries above the keyboard, and the page menu shows its content.
   derive fullShown = h - viewport.safeAreaTop - 8
-  derive restShown = min(fullShown, sheet == "search" ? min(304 + keyboard, h - 118) : min(640, h - 74))
+  derive restShown = min(fullShown, sheet == "search" ? min(304 + keyboard, h - 118) : min(532, h - 74))
   derive sheetTaller = fullShown > restShown
   derive shown = sheetTall ? fullShown : restShown
   derive sheetBottom = shown - fullShown - 44
@@ -921,9 +922,10 @@ component ExactBrowser
     blur()
     sheet = "none"
     composing = false
-  // TODO(TODO.md): a control that is designed but does nothing yet.
-  action later
-    sheet = sheet
+  action togglePin
+    if current != ""
+      tabs = tabs.map(t => t.id == current ? BrowserTab(t, pinned=not t.pinned) : t)
+    sheet = "none"
 
   action setZoom(value: number)
     if site != ""
@@ -1134,7 +1136,7 @@ component ExactBrowser
                   SearchSheet(recents=recents, icons=icons, pick=pick, fill=fill)
               else if sheet == "menu"
                 scroll class=SheetContent -exact-exit-animation=sheetExit(android) flex=1 min-height=0 scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-left="space-4" padding-right="space-4" padding-bottom=(viewport.safeAreaBottom + 16) testId="sheet-scroll"
-                  MenuSheet(closeTab=closeCurrent, sharePage=sharePage, canFind=((page.platform == "ios" or android) and current != ""), findOnPage=findOnPage, canRequestDesktop=(page.platform == "ios" or android), desktopSite=(match active { case some(t) => t.desktopSite, case none => false }), toggleDesktopSite=toggleDesktopSite, later=later, summarize=summarize, percent=percent, site=site, setZoom=setZoom, settings=menuSettings, toggleSettings=toggleMenuSettings)
+                  MenuSheet(closeTab=closeCurrent, sharePage=sharePage, canFind=((page.platform == "ios" or android) and current != ""), findOnPage=findOnPage, canRequestDesktop=(page.platform == "ios" or android), desktopSite=(match active { case some(t) => t.desktopSite, case none => false }), toggleDesktopSite=toggleDesktopSite, pinned=(match active { case some(t) => t.pinned, case none => false }), togglePin=togglePin, summarize=summarize, percent=percent, site=site, setZoom=setZoom, settings=menuSettings, toggleSettings=toggleMenuSettings)
                 // Quietly prewarm the wgpu device, summaryGlass pipelines, and Shadow/CARenderer
                 // AFTER the page menu finishes opening (`menuWarmed` at 420 ms), so neither
                 // opening the menu nor tapping Summarize stalls on cold GPU/CARenderer setup.
