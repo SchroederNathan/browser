@@ -22,12 +22,9 @@ class Hatches : ExactHatches() {
                 pinch.update(element)
             }
             "open-tabs" -> pinch.button = element
-            "pinch-stage" -> pinch.stage = element
+            "pinch-stage" -> pinch.stageUpdated(element)
             "pinch-face" -> if (element.data("overview") == "flight") pinch.face = element
-            "pinch-target" -> {
-                if (element.data("overview") == "first") pinch.target = element
-                else if (pinch.target === element) pinch.target = null
-            }
+            "pinch-target" -> pinch.targetUpdated(element)
         }
     }
 

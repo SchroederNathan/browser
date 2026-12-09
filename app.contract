@@ -122,6 +122,7 @@ component ExactBrowser
   // the screen. @ref LLP 0001#tab-flights
   state flight = "none"
   state pinching = false
+  state pinchExpectedShots = 0
   state nextGridRank = 1
   // Where the snapshot is drawn: its left, its top, and its scale against the screen.
   state flyX = 0
@@ -414,6 +415,7 @@ component ExactBrowser
         binCards = []
         leaving = false
         pinching = false
+        pinchExpectedShots = 0
         flight = "none"
         flyX = 0
         flyY = 0
@@ -469,6 +471,8 @@ component ExactBrowser
   action captured(id: string, e: FrameCapture)
     if e.error == ""
       tabs = tabs.map(t => t.id == id ? BrowserTab(t, shot=e.path, shots=t.shots + 1) : t)
+    else if pinching and id == current
+      pinchExpectedShots = 0
     if leaving and id == current and e.error == ""
       flight = "cover"
   action androidShotDone
@@ -479,6 +483,8 @@ component ExactBrowser
           tabs = tabs.map(t => t.id == id ? BrowserTab(t, shot=res.path, shots=t.shots + 1) : t)
           if leaving and id == current
             flight = "cover"
+        else if pinching and androidShotTab == current
+          pinchExpectedShots = 0
       case none
         androidShotTab = androidShotTab
   action pageLoaded(id: string)
@@ -521,10 +527,12 @@ component ExactBrowser
   action togglePinch
     if pinching
       pinching = false
+      pinchExpectedShots = 0
     else if not inTabs and not open and flight == "none" and not leaving
       match active
         case some(t)
           pinching = true
+          pinchExpectedShots = t.shots + 1
           privatePage = activePrivate
           pagerRestPrivate = activePrivate
           if android
@@ -535,6 +543,7 @@ component ExactBrowser
             captureScreenshot(`frame-${t.id}`, shotPath(t.id, t.shots + 1))
         case none
           pinching = false
+          pinchExpectedShots = 0
   action revealFirstSlot
     scrollIntoView((activePrivate ? "page-private-top" : "page-regular-top"), block="start", behavior="instant")
   action pressLeft
@@ -1100,8 +1109,8 @@ component ExactBrowser
           // Private tabs and regular tabs are two pages: a swipe, or a press on the control,
           // goes between them. @ref LLP 0001#tab-pager
           scroll id="pager" -exact-safe-area-ignore="container" position="absolute" left=0 top=0 width=w height=h display="flex" flex-direction="row" overflow-x="scroll" overflow-y="hidden" scroll-snap-type="x mandatory" scrollbar-width="none" scroll-timeline="--pager x" scrollLeft=(pagerRestPrivate ? 0 : w) scroll=paged testId="pager"
-            TabPage(id="page-private", tabs=privateTabs, current=current, landing=(pinching and activePrivate), still=viewport.prefersReducedMotion, android=android, empty="No private tabs", width=w, height=h, top=gridTop, padLeft=gridPadLeft, padRight=gridPadRight, columns=columns, cardWidth=cardW, previewHeight=previewH, hingeGap=hingeGap, away=awayIds, open=openTab, close=closeTab)
-            TabPage(id="page-regular", tabs=regularTabs, current=current, landing=(pinching and not activePrivate), still=viewport.prefersReducedMotion, android=android, empty="No tabs", width=w, height=h, top=gridTop, padLeft=gridPadLeft, padRight=gridPadRight, columns=columns, cardWidth=cardW, previewHeight=previewH, hingeGap=hingeGap, away=awayIds, open=openTab, close=closeTab)
+            TabPage(id="page-private", tabs=privateTabs, current=current, landing=(pinching and activePrivate), flying=false, requireShots=pinchExpectedShots, still=viewport.prefersReducedMotion, android=android, empty="No private tabs", width=w, height=h, top=gridTop, padLeft=gridPadLeft, padRight=gridPadRight, columns=columns, cardWidth=cardW, previewHeight=previewH, hingeGap=hingeGap, away=awayIds, open=openTab, close=closeTab)
+            TabPage(id="page-regular", tabs=regularTabs, current=current, landing=(pinching and not activePrivate), flying=false, requireShots=pinchExpectedShots, still=viewport.prefersReducedMotion, android=android, empty="No tabs", width=w, height=h, top=gridTop, padLeft=gridPadLeft, padRight=gridPadRight, columns=columns, cardWidth=cardW, previewHeight=previewH, hingeGap=hingeGap, away=awayIds, open=openTab, close=closeTab)
         // The switcher sits at z-index 2 alongside the bottom bar so CloseAllAlert's flying cards
         // start and return underneath it cleanly without a 1-frame snap when cards are scrolled up.
         box class=(flight == "up" ? GridExiting : GridShown) position="absolute" left=0 top=0 width=w height=(gridInsetTop + 56) z-index=2 color-scheme="light" inert=(asking or flight == "up") animation=gridEnter(viewport.prefersReducedMotion, pinching) pointer-events="none" -exact-exit-animation=gridExit(viewport.prefersReducedMotion, pinching, android)
@@ -1118,7 +1127,7 @@ component ExactBrowser
               row min-width=22 height=22 padding-left=3 padding-right=3 align-items="center" justify-content="center" border-radius=7 corner-shape="-exact-continuous" border-width=2 border-style="solid" border-color=(privatePage ? "color.text-secondary" : "color.text")
                 text `${regularTabs.length}` font-size=12 font-weight=700 color=(privatePage ? "color.text-secondary" : "color.text") testId="count"
 
-      box hatch="pinch-stage" press=togglePinch position="absolute" left=0 top=0 width=w height=h pointer-events="none" aria-hidden=true
+      box hatch="pinch-stage" data-overview=(pinching ? "pinching" : "idle") press=togglePinch position="absolute" left=0 top=0 width=w height=h z-index=2 pointer-events="none" aria-hidden=true
         if (not inTabs or pinching) and not viewport.prefersReducedMotion
           match active
             case some(t)

@@ -50,6 +50,10 @@ internal class TabOverviewPinch {
     private var tracking = false
     private var active = false
     private var settling = false
+    private var awaitingReady = false
+    private var awaitingCommit = false
+    private var readyFallback: Runnable? = null
+    private var commitFallback: Runnable? = null
     private var startSpan = 1f
     private var startCenterX = 0f
     private var startCenterY = 0f
@@ -76,12 +80,31 @@ internal class TabOverviewPinch {
         window.callback = ProxyCallback(base) { event -> handleTouch(event) }
     }
 
+    fun stageUpdated(element: ExactElement) {
+        stage = element
+        if (awaitingCommit && element.data("overview") != "pinching") {
+            cleanup()
+        }
+    }
+
+    fun targetUpdated(element: ExactElement) {
+        if (element.data("overview") == "first") {
+            target = element
+            if (awaitingReady && element.data("active") == "true") {
+                commitHandoff()
+            }
+        } else if (target === element) {
+            target = null
+        }
+    }
+
     fun update(element: ExactElement) {
         if (element.data("overview") == "ready") {
             page = element
         } else if (page === element) {
             page = null
             if (!settling) abort()
+            else if (awaitingCommit) cleanup()
         }
     }
 
@@ -348,8 +371,7 @@ internal class TabOverviewPinch {
                 )
                 if (settled) {
                     springCallback = null
-                    stage?.click()
-                    container.post { cleanup() }
+                    completeSettle(commit)
                 } else {
                     choreo.postFrameCallback(this)
                 }
@@ -359,8 +381,37 @@ internal class TabOverviewPinch {
         choreo.postFrameCallback(frameCb)
     }
 
+    private fun completeSettle(commit: Boolean) {
+        if (!settling) return
+        val host = overlay
+        if (commit && target?.data("active") != "true" && host != null) {
+            awaitingReady = true
+            readyFallback?.let { host.removeCallbacks(it) }
+            val fallback = Runnable { commitHandoff() }
+            readyFallback = fallback
+            host.postDelayed(fallback, 180L)
+            return
+        }
+        commitHandoff()
+    }
+
+    private fun commitHandoff() {
+        val host = overlay
+        readyFallback?.let { host?.removeCallbacks(it) }
+        readyFallback = null
+        awaitingReady = false
+        if (!settling || awaitingCommit) return
+        awaitingCommit = true
+        commitFallback?.let { host?.removeCallbacks(it) }
+        val fallback = Runnable { cleanup() }
+        commitFallback = fallback
+        host?.postDelayed(fallback, 150L)
+        stage?.click()
+        if (host == null) cleanup()
+    }
+
     private fun abort() {
-        val wasActive = active
+        val wasActive = active && !awaitingCommit
         cleanup()
         if (wasActive) stage?.click()
     }
@@ -368,6 +419,12 @@ internal class TabOverviewPinch {
     private fun cleanup() {
         springCallback?.let { Choreographer.getInstance().removeFrameCallback(it) }
         springCallback = null
+        readyFallback?.let { overlay?.removeCallbacks(it) }
+        readyFallback = null
+        commitFallback?.let { overlay?.removeCallbacks(it) }
+        commitFallback = null
+        awaitingReady = false
+        awaitingCommit = false
         (overlay?.parent as? ViewGroup)?.removeView(overlay)
         overlay = null
         snapshotView = null
