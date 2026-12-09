@@ -129,6 +129,10 @@ These come from the request of 2026-12-08. `[confirmed]` Nathan Schroeder, 2026-
     press.
 42. Tab cards use the three-layer subtle border-shadow (`shadow.card`, with darker hover and
     dark-mode variants).
+43. Swapping icons (such as the bottom bar's left and right buttons between browsing and the tab
+    grid, the middle plus icon, and sheet trailing icon pairs) use the `transitions.dev`
+    `icon-swap` animation (`250ms ease-in-out`, scaling between `0.25` and `1` with symmetric
+    opacity and 2 px blur on GPU-composited hosts, and instant swaps under Reduce Motion).
 
 ## Design system
 
@@ -175,11 +179,11 @@ Motion follows "4 principles of transition" (requirement 16). The values are in 
 
 | Principle | Here |
 | --- | --- |
-| Duration follows size and frequency | An icon or label takes 150 to 220 ms. The frequently used tab flight takes 260 ms, with no separate trailing grid animation. |
-| An entrance is longer than its exit | A picture scales and fades in over 200 ms and out over 140 ms. Sheet content enters over 210 ms (after a 20 ms delay) and leaves over 120 ms. The scrim enters over 240 ms and leaves over 200 ms. Chrome grows over `270ms cubic-bezier(0.32, 0.72, 0, 1)` and returns over `210ms cubic-bezier(0.32, 0.72, 0, 1)`. |
-| Entrances and exits ease out | Entrances use `cubic-bezier(0.22, 1, 0.36, 1)` or the iOS sheet curve `cubic-bezier(0.32, 0.72, 0, 1)`. Exits use `ease-out` or the shorter sheet curve. |
+| Duration follows size and frequency | An icon swap takes 250 ms symmetrically (`SwapSlot`). A label takes 150 to 220 ms. The frequently used tab flight takes 260 ms, with no separate trailing grid animation. |
+| An entrance is longer than its exit | Sheet content enters over 210 ms (after a 20 ms delay) and leaves over 120 ms. The scrim enters over 240 ms and leaves over 200 ms. Chrome grows over `270ms cubic-bezier(0.32, 0.72, 0, 1)` and returns over `210ms cubic-bezier(0.32, 0.72, 0, 1)`. Stacked icon swaps (`SwapSlot`) run symmetrically over `250ms ease-in-out` so both icons cross cleanly at the midpoint. |
+| Entrances and exits ease out | Entrances use `cubic-bezier(0.22, 1, 0.36, 1)` or the iOS sheet curve `cubic-bezier(0.32, 0.72, 0, 1)`. Exits use `ease-out` or the shorter sheet curve. Symmetric icon swaps use `ease-in-out`. |
 | A morph settles without bounce | Both chrome transition curves settle without overshoot and finish cleanly before keyboard focus runs. |
-| Scale follows size, inversely | A picture, the smallest thing, scales from 0.9. Sheet content does not scale. |
+| Scale follows size, inversely | Swapped icons (`SwapSlot`) shrink to `0.25` and bloom to `1`. The address scales from `0.9`. Sheet content does not scale. |
 | Movement shows where a thing comes from | Sheet content rises 8 points. A sheet grows out of the pill that opens it, and a page shrinks into its own card. |
 
 ## One spring
@@ -239,13 +243,17 @@ soft drop shadow and a hairline ring (requirement 21): the style `Thumbnail`, wi
 `thumbnail.shadow` and `thumbnail.ring`. The card casts the shadow and a face inside it clips the
 snapshot, because a box that clips also clips its own shadow.
 
-`[observed]` On the iOS host, `filter: blur(...)` (`BoxFilter`) runs a synchronous main-thread CPU
-`CALayer.render(in: CGContext)` + Metal Gaussian blur + `CGImage` readback on mount (even at
-`opacity=0`) and misses its cache on every frame of a blur transition while blocking sibling
-`opacity`/`scale` transitions from lowering to Core Animation. `PictureIn`/`PictureOut`,
-`TrailingIn`/`TrailingOut`, and `AddressIn`/`AddressOut` therefore animate `opacity` and `scale`
-without `filter: blur(...)`, keeping every icon and address swap 100% Core Animation lowered with
-zero `BoxFilter` snapshots across the app.
+`[observed]` Swapped icons share `SwapSlot` (`design.contract`, requirement 43), keeping both icons
+mounted centered over each other and transitioning symmetrically over `250ms ease-in-out` between
+`opacity=1, scale=1` and `opacity=0, scale=0.25` (with `transition="none"` and `scale=1` under
+Reduce Motion). On Web and Android, `SwapSlot` also transitions `filter` between `"none"` and
+`"blur(2px)"` on the GPU compositor. On iOS, `filter: blur(...)` (`BoxFilter`) was verified at 60
+fps on iPhone 18 Pro to stall the main thread for 3–6 frames on first activation (`CIContext`
+synchronous capture), lag ~175 ms behind on the shared serial `exact.box-filter` queue so icons
+stayed blurred until snapping sharp on the final frame, and omit descendant `Thumbnail` outer
+`box-shadow`s during the swap. On iOS, `SwapSlot`, `TrailingIn`/`TrailingOut`, and
+`AddressIn`/`AddressOut` therefore omit `filter: blur(...)`, keeping every icon and address swap
+100% Core Animation lowered at 60 fps with zero `BoxFilter` snapshots and intact thumbnail shadows.
 
 *Agent decision.* The shadow values (black at 32%, 3 points of blur; a ring of black at 22%) are a
 judgment. `[observed]` Both cards can be seen over a white page and over a dark page.
@@ -324,9 +332,9 @@ period key (requirement 17). `[observed]` On the simulator the URL keyboard (`in
 no space key, so a person could not type the words of a search.
 
 The field's trailing control is the clear button while it holds text (requirement 18; the unbuilt
-microphone control stays hidden until voice search is implemented). A press on the clear button empties
-the field and keeps the keyboard up. A sheet for the current page opens with the page's address in the
-field, so it opens with the clear button.
+microphone control stays hidden until voice search is implemented), animating in and out with
+`SwapSlot`. A press on the clear button empties the field and keeps the keyboard up. A sheet for
+the current page opens with the page's address in the field, so it opens with the clear button.
 
 ### Sheet insets
 
@@ -394,8 +402,8 @@ transition and nothing is cut.
 - Back and Forward fade (`LeadingOut`) while their non-interactive glyph wrappers slide 24 points to
   the leading side (`LeadingGlyphOut`), so both opacity and translate lower to Core Animation.
 - Copy Link and Reload scale and fade out (`TrailingOut` / `TrailingGlyphOut`), and the field's
-  trailing control scales and fades in (`TrailingIn` / `PictureIn`), all lowered to Core Animation
-  with no `BoxFilter` blurs.
+  trailing control scales and fades in (`TrailingIn` / `SwapSlot`), all lowered to Core Animation
+  with no `BoxFilter` blurs on iOS.
 - The row's focus ring fades in via a `border-box` pill border overlay (`FieldRingIn`/`FieldRingOut`)
   rather than transitioning an inset `box-shadow`, avoiding `InsetShadowCaster` offscreen masks and
   60 Hz path rebuilds.
@@ -494,9 +502,8 @@ new tab (`composing`), the current page's address stays at the pill's slot and f
 unmounts directly without a fading ghost so the moving address never crosses over it. For the tab
 grid the text itself blurs out as the plus blurs in.
 
-`[observed]` A `filter` animates as a transition and not in `keyframes`. So content that blurs and
-fades stays mounted and trades places by transition (`PictureIn` and `PictureOut`, `AddressIn` and
-`AddressOut`).
+`[observed]` A `filter` animates as a transition and not in `keyframes`. So content that swaps stays
+mounted and trades places by transition (`SwapSlot`, `AddressIn` and `AddressOut`).
 
 ## Vertical bar
 
