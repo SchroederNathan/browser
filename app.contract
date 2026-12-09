@@ -3,14 +3,14 @@
 // grid's controls. @ref LLP 0001
 use Icon from "./icons.contract"
 use zoomSite, zoomFor, saveZoom from "./zoom.contract"
-use Favicon, initial, hostOf, isAddress, addressOf, shortAddress, faviconOf from "./address.contract"
+use Favicon, initial, hostOf, isAddress, isHttpsURL, normalizeWebURL, addressOf, shortAddress, faviconOf from "./address.contract"
 use BrowserTab, TabPage, TabCard, TabFlightCard, newTab, settleBackground, tabRequestReload, tabStartLoad, tabCommitLoad, tabFinishLoad, tabFailLoad, tabKickLoad, tabAdvanceLoad from "./tabs.contract"
 use SheetField, SearchSheet, MenuSheet, FindBar from "./sheets.contract"
 use BinCard, CloseAllAlert from "./close-all.contract"
 use SummarySheet, SummaryPage, SummaryStart, SummaryDoc, SummaryDone from "./summary.contract"
 use clearSiteData, ClearedSiteData from "@exact/browser"
 use languageModelAvailability, languageModelResponse, LanguageModelAvailability, LanguageModelResponse from "@exact/language-model"
-use Fly, SheetContent, SheetShell, sheetExit, BarSurface, BarGlassButton, chromeSpring, SheetPull, LoadBar, PictureIn, PictureOut, BarFill, AddressHere, AddressAway, AddressPresent, AddressDismiss, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, GridShown, GridExiting, gridEnter, gridExit, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare, summaryFaviconAnim from "./design.contract"
+use TypeLg, TypeBase, Fly, SheetContent, SheetShell, sheetExit, BarSurface, BarGlassButton, chromeSpring, SheetPull, LoadBar, PictureIn, PictureOut, BarFill, AddressHere, AddressAway, AddressPresent, AddressDismiss, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, GridShown, GridExiting, gridEnter, gridExit, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare, summaryFaviconAnim from "./design.contract"
 
 font "Inter"
   100 900 = "assets/fonts/InterVariable.ttf"
@@ -75,6 +75,7 @@ component ExactBrowser
   state retiredTabs: BrowserTab[] = []
   state current = "1"
   state handledIncoming = ""
+  state handledIncomingId = ""
   state siteZooms: string[] = [] persist
   state privateZooms: string[] = []
   state privateUsed = false
@@ -206,7 +207,8 @@ component ExactBrowser
   derive site = zoomSite(url)
   derive percent = zoomFor(activePrivate ? privateZooms : siteZooms, site)
   derive recent = sortBy(tabs, t => t.seen, "desc")
-  derive gridOrder = sortBy(tabs, t => t.gridRank, "desc")
+  derive rankedOrder = sortBy(tabs, t => t.gridRank, "desc")
+  derive gridOrder = rankedOrder.filter(t => t.pinned).concat(rankedOrder.filter(t => not t.pinned))
   derive visibleOrder = pinching ? gridOrder.filter(t => t.id == current).concat(gridOrder.filter(t => t.id != current)) : gridOrder
   derive mountedTabs = tabs.concat(retiredTabs)
   derive regularTabs = visibleOrder.filter(t => not t.private)
@@ -277,7 +279,7 @@ component ExactBrowser
   // A sheet's top is never above the status bar and 8 points. At rest the search sheet shows its
   // field and the recent entries above the keyboard, and the page menu shows its content.
   derive fullShown = h - viewport.safeAreaTop - 8
-  derive restShown = min(fullShown, sheet == "search" ? min(304 + keyboard, h - 118) : min(640, h - 74))
+  derive restShown = min(fullShown, sheet == "search" ? min(304 + keyboard, h - 118) : min(532, h - 74))
   derive sheetTaller = fullShown > restShown
   derive shown = sheetTall ? fullShown : restShown
   derive sheetBottom = shown - fullShown - 44
@@ -387,26 +389,47 @@ component ExactBrowser
   task shorten when askFailed and replyError == "QuotaExceededError" and summaryTry < 2 key=job
     after(1, summarizeShorter)
 
-  derive incomingURL = top(nav).name == "open" ? searchParam(top(nav), "u") : ""
+  derive onOpenRoute = top(nav).name == "open"
+  derive incomingId = `${top(nav).id}`
+  derive incomingRaw = onOpenRoute ? searchParam(top(nav), "u").trim() : ""
+  derive incomingURL = normalizeWebURL(incomingRaw)
 
-  task consumeIncoming when incomingURL != "" and incomingURL != handledIncoming key=incomingURL
+  task consumeIncoming when onOpenRoute and incomingId != handledIncomingId key=incomingId
     after(1, consumeIncoming)
 
   action consumeIncoming
-    if incomingURL != "" and incomingURL != handledIncoming
-      handledIncoming = incomingURL
-      if current == ""
-        let id = `${nextId}`
-        tabs = tabs.concat([newTab(id, incomingURL, activePrivate, performanceNow())])
-        if activePrivate
-          privateUsed = true
-        nextId = nextId + 1
-        current = id
+    if onOpenRoute and incomingId != handledIncomingId
+      handledIncomingId = incomingId
+      if incomingURL != ""
+        handledIncoming = incomingURL
+        if open
+          blur()
+          sheet = "none"
+          menuSettings = false
+          composing = false
+        if findOpen
+          closeFindBar()
+        closing = "none"
+        binCards = []
+        leaving = false
+        pinching = false
+        flight = "none"
+        flyX = 0
+        flyY = 0
+        flyScale = 1
+        privatePage = false
+        pagerRestPrivate = false
         screen = "browse"
-      else if partitioned
-        navigate(`frame-${current}`, incomingURL)
-      else
-        tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=incomingURL, url=incomingURL, title="") : t)
+        if current == "" or activePrivate
+          let id = `${nextId}`
+          tabs = tabs.map(t => settleBackground(t)).concat([newTab(id, incomingURL, false, performanceNow())])
+          nextId = nextId + 1
+          current = id
+        else if partitioned
+          tabs = tabs.map(t => t.id == current ? tabStartLoad(BrowserTab(t, url=incomingURL, title="", seen=performanceNow()), incomingURL, incomingURL, false, 0, true) : t)
+          navigate(`frame-${current}`, incomingURL)
+        else
+          tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=incomingURL, url=incomingURL, title="", seen=performanceNow(), pendingUrl="", loadError="", loadErrorUrl="") : t)
       nav = replace(nav, path("home"))
 
   action follow(url: string)
@@ -414,8 +437,8 @@ component ExactBrowser
 
   // Pages.
   action started(id: string, e: FrameNavigation)
-    let nextUrl = e.url != "" ? e.url : ""
-    tabs = tabs.map(t => t.id == id ? tabStartLoad(t, nextUrl != "" ? nextUrl : t.url, e.navigationType == "reload", e.navigationId, id == current) : t)
+    let target = e.destination != "" ? e.destination : e.url
+    tabs = tabs.map(t => t.id == id ? tabStartLoad(t, target != "" ? target : t.url, target != "" ? target : t.url, e.navigationType == "reload", e.navigationId, id == current) : t)
   action moved(id: string, e: FrameNavigation)
     tabs = tabs.map(t => t.id == id ? tabCommitLoad(BrowserTab(t, url=e.url, title=e.title, canGoBack=e.canGoBack, canGoForward=e.canGoForward), e.loading) : t)
   action arrived(id: string, e: FrameNavigation)
@@ -431,7 +454,7 @@ component ExactBrowser
     if id == current
       snapDue = snapDue + 1
   action loadFailed(id: string, e: FrameNavigation)
-    tabs = tabs.map(t => t.id == id ? tabFailLoad(t, e.error, e.navigationId, id == current) : t)
+    tabs = tabs.map(t => t.id == id ? tabFailLoad(t, e.error, e.recovering, e.navigationId, id == current) : t)
   action kickLoad
     tabs = tabs.map(t => t.id == current ? tabKickLoad(t) : t)
   action advanceLoad
@@ -693,10 +716,12 @@ component ExactBrowser
         current = id
         screen = "browse"
       else if partitioned
-        navigate(`frame-${current}`, addressOf(text))
+        let dest = addressOf(text)
+        tabs = tabs.map(t => t.id == current ? tabStartLoad(BrowserTab(t, url=dest, title=""), dest, dest, false, 0, true) : t)
+        navigate(`frame-${current}`, dest)
       else
         let dest = addressOf(text)
-        tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=dest, url=dest, title="") : t)
+        tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=dest, url=dest, title="", pendingUrl="", loadError="", loadErrorUrl="") : t)
       blur()
       sheet = "none"
       composing = false
@@ -713,10 +738,12 @@ component ExactBrowser
       current = id
       screen = "browse"
     else if partitioned
-      navigate(`frame-${current}`, addressOf(entry))
+      let dest = addressOf(entry)
+      tabs = tabs.map(t => t.id == current ? tabStartLoad(BrowserTab(t, url=dest, title=""), dest, dest, false, 0, true) : t)
+      navigate(`frame-${current}`, dest)
     else
       let dest = addressOf(entry)
-      tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=dest, url=dest, title="") : t)
+      tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=dest, url=dest, title="", pendingUrl="", loadError="", loadErrorUrl="") : t)
     blur()
     sheet = "none"
     composing = false
@@ -736,13 +763,18 @@ component ExactBrowser
       traverseHistory(`frame-${current}`, 1)
   action reloadPage
     if not leaving and current != ""
-      tabs = tabs.map(t => t.id == current ? tabRequestReload(t) : t)
-      if android and not partitioned
+      let retryUrl = match active { case some(t) => (t.loadError != "" ? t.loadErrorUrl : ""), case none => "" }
+      tabs = tabs.map(t => t.id == current ? BrowserTab(tabRequestReload(t), url=(retryUrl != "" ? retryUrl : t.url), pendingUrl=retryUrl) : t)
+      if retryUrl != "" and partitioned
+        navigate(`frame-${current}`, retryUrl)
+      else if android and not partitioned
         // exact-accept type-performance-now-persisted
         send androidAction = androidReload(`frame-${current}`)
       else
         reload(`frame-${current}`)
     sheet = "none"
+  action dismissLoadError
+    tabs = tabs.map(t => t.id == current ? BrowserTab(t, url=(t.committedUrl != "" ? t.committedUrl : t.url), pendingUrl="", loadError="", loadErrorUrl="") : t)
   action toggleDesktopSite
     tabs = tabs.map(t => t.id == current ? tabRequestReload(BrowserTab(t, desktopSite=not t.desktopSite)) : t)
     sheet = "none"
@@ -907,15 +939,17 @@ component ExactBrowser
   // A link in the summary opens in the tab the summary is of.
   action openSummaryLink(href: string)
     if partitioned
+      tabs = tabs.map(t => t.id == current ? tabStartLoad(BrowserTab(t, url=href, title=""), href, href, false, 0, true) : t)
       navigate(`frame-${current}`, href)
     else
-      tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=href, url=href, title="") : t)
+      tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=href, url=href, title="", pendingUrl="", loadError="", loadErrorUrl="") : t)
     blur()
     sheet = "none"
     composing = false
-  // TODO(TODO.md): a control that is designed but does nothing yet.
-  action later
-    sheet = sheet
+  action togglePin
+    if current != ""
+      tabs = tabs.map(t => t.id == current ? BrowserTab(t, pinned=not t.pinned) : t)
+    sheet = "none"
 
   action setZoom(value: number)
     if site != ""
@@ -1039,6 +1073,25 @@ component ExactBrowser
       if not inTabs and current == ""
         box position="absolute" left=0 top=0 width=w height=h background-color="color.surface"
 
+      if not inTabs
+        match active
+          case some(t)
+            if t.loadError != ""
+              box position="absolute" left=0 top=pageTop width=w height=pageH background-color="color.surface" inert=pageCovered aria-hidden=pageCovered testId="load-error"
+                column position="absolute" left=paneX top=0 width=paneW height=pageH box-sizing="border-box" align-items="center" justify-content="center" padding-top=(viewport.safeAreaTop + 24) padding-bottom=(barBottom + sideSize + 64) padding-left="space-6" padding-right="space-6" gap="space-4"
+                  Icon(symbol=(t.loadError == "crashed" ? "symbol:alert" : "symbol:globe"), size=36, color="neutral-600", weight=400)
+                  column align-items="center" gap="space-2" max-width=320
+                    text (t.loadError == "crashed" ? "Page Stopped Responding" : "Can't Open Page") class=TypeLg color="color.text" text-align="center" testId="load-error-title"
+                    text (t.loadError == "crashed" ? "Reload to open this page again." : hostOf(t.loadErrorUrl) != "" ? `Exact Browser couldn't load ${hostOf(t.loadErrorUrl)}. Check the address or your connection and try again.` : "Check the address or your connection and try again.") class=TypeBase color="neutral-600" text-align="center" testId="load-error-detail"
+                  row gap="space-3" padding-top="space-2"
+                    if t.committedUrl != "" and t.committedUrl != t.loadErrorUrl
+                      button press=dismissLoadError class=Bare height=44 padding-left="space-5" padding-right="space-5" border-radius="radius.full" background-color="color.surface-raised" display="flex" align-items="center" justify-content="center" testId="load-error-back"
+                        text "Go Back" class=TypeBase color="color.text"
+                    button press=reloadPage class=Bare height=44 padding-left="space-5" padding-right="space-5" border-radius="radius.full" background-color="color.accent" display="flex" align-items="center" justify-content="center" testId="load-error-retry"
+                      text "Try Again" class=TypeBase color="color.on-accent"
+          case none
+            box
+
       if inTabs or pinching or flight == "up"
         column class=(flight == "up" ? GridExiting : GridShown) position="absolute" left=0 top=0 width=w height=h background-color="color.surface" color-scheme="light" inert=(asking or flight == "up") animation=gridEnter(viewport.prefersReducedMotion, pinching) pointer-events=(pinching or flight == "up" ? "none" : "auto") -exact-exit-animation=gridExit(viewport.prefersReducedMotion, pinching, android) testId="grid"
           // Private tabs and regular tabs are two pages: a swipe, or a press on the control,
@@ -1129,7 +1182,7 @@ component ExactBrowser
                   SearchSheet(recents=recents, icons=icons, pick=pick, fill=fill)
               else if sheet == "menu"
                 scroll class=SheetContent -exact-safe-area-ignore="container" -exact-exit-animation=sheetExit(android) flex=1 min-height=0 scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-left="space-4" padding-right="space-4" padding-bottom=(viewport.safeAreaBottom + 16) testId="sheet-scroll"
-                  MenuSheet(closeTab=closeCurrent, sharePage=sharePage, canFind=((page.platform == "ios" or android) and current != ""), findOnPage=findOnPage, canRequestDesktop=(page.platform == "ios" or android), desktopSite=(match active { case some(t) => t.desktopSite, case none => false }), toggleDesktopSite=toggleDesktopSite, later=later, summarize=summarize, percent=percent, site=site, setZoom=setZoom, settings=menuSettings, toggleSettings=toggleMenuSettings)
+                  MenuSheet(closeTab=closeCurrent, sharePage=sharePage, canFind=((page.platform == "ios" or android) and current != ""), findOnPage=findOnPage, canRequestDesktop=(page.platform == "ios" or android), desktopSite=(match active { case some(t) => t.desktopSite, case none => false }), toggleDesktopSite=toggleDesktopSite, pinned=(match active { case some(t) => t.pinned, case none => false }), togglePin=togglePin, summarize=summarize, percent=percent, site=site, setZoom=setZoom, settings=menuSettings, toggleSettings=toggleMenuSettings)
                 // Quietly prewarm the wgpu device, summaryGlass pipelines, and Shadow/CARenderer
                 // AFTER the page menu finishes opening (`menuWarmed` at 420 ms), so neither
                 // opening the menu nor tapping Summarize stalls on cold GPU/CARenderer setup.
@@ -1156,7 +1209,7 @@ component ExactBrowser
             if not open and not inTabs and url != ""
               box display="flex"
                 box class=BesideLowercase
-                  Icon(symbol=(url.startsWith("https://") ? "symbol:icon.lock-fill" : "symbol:icon.lock-open-fill"), size=13, color="-exact-label", weight=600)
+                  Icon(symbol=(isHttpsURL(url) ? "symbol:icon.lock-fill" : "symbol:icon.lock-open-fill"), size=13, color="-exact-label", weight=600)
             if sheet == "summary" and url != ""
               box display="flex" flex-shrink=0 animation=summaryFaviconAnim(viewport.prefersReducedMotion) testId="summary-favicon"
                 Favicon(src=activeIcon, letter=initial(url), size=18)

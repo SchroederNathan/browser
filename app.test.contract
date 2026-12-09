@@ -4,6 +4,84 @@ test "an incoming browser link opens in the current tab"
   clock settle
   expect state handledIncoming == "https://example.com/article"
   expect state tabs.length == 1
+  expect state tabs.0.url == "https://example.com/article"
+  expect state screen == "browse"
+
+test "reopening the same incoming browser link after navigating away opens it again"
+  at "/"
+  type "root" "/open?u=https%3A%2F%2Fexample.com%2Farticle"
+  clock settle
+  expect state tabs.0.url == "https://example.com/article"
+  tap "bar-middle"
+  type "address" "expo.dev"
+  type "address" key "Enter"
+  clock settle
+  expect state tabs.0.url == "https://expo.dev"
+  type "root" "/open?u=https%3A%2F%2Fexample.com%2Farticle"
+  clock settle
+  expect state tabs.0.url == "https://example.com/article"
+
+test "an incoming HTTP link dismisses open sheets and the tab grid"
+  at "/"
+  tap "bar-left"
+  clock +400
+  clock settle
+  expect state screen == "tabs"
+  type "root" "/open?u=HTTP%3A%2F%2Fneverssl.com%2F"
+  clock settle
+  expect state screen == "browse"
+  expect state sheet == "none"
+  expect state tabs.0.url == "http://neverssl.com/"
+  tap "bar-menu"
+  clock settle
+  expect state sheet == "menu"
+  type "root" "/open?u=HTTPS%3A%2F%2Fexample.org%2Fnews"
+  clock settle
+  expect state screen == "browse"
+  expect state sheet == "none"
+  expect state tabs.0.url == "https://example.org/news"
+
+test "an incoming link while in a private tab opens a regular tab instead"
+  at "/"
+  tap "bar-left"
+  clock +400
+  clock settle
+  tap "private"
+  clock settle
+  tap "bar-middle"
+  type "address" "example.org"
+  type "address" key "Enter"
+  clock settle
+  expect state tabs.1.private == true
+  expect state current == "2"
+  type "root" "/open?u=https%3A%2F%2Fexample.com%2Fexternal"
+  clock settle
+  expect state screen == "browse"
+  expect state tabs.length == 3
+  expect state current == "3"
+  expect state tabs.2.private == false
+  expect state tabs.2.url == "https://example.com/external"
+  expect state tabs.1.private == true
+  expect state tabs.1.url == "https://example.org"
+
+test "non-HTTP incoming links are ignored and do not change the current page"
+  at "/"
+  type "root" "/open?u=javascript%3Aalert(1)"
+  clock settle
+  expect state handledIncoming == ""
+  expect state tabs.0.url == "https://expo.dev/"
+
+test "uppercase HTTP and HTTPS schemes typed in the address bar normalize cleanly"
+  tap "bar-middle"
+  type "address" "HTTP://neverssl.com/test"
+  type "address" key "Enter"
+  clock settle
+  expect state tabs.0.url == "http://neverssl.com/test"
+  tap "bar-middle"
+  type "address" "HTTPS://example.com/Path"
+  type "address" key "Enter"
+  clock settle
+  expect state tabs.0.url == "https://example.com/Path"
 
 test "the address pill opens the search sheet on the page's address"
   expect state sheet == "none"
@@ -169,12 +247,47 @@ test "a pull down on a tall sheet's list moves the sheet, and the list stays at 
   expect state sheetTall == false
   expect state sheet == "menu"
 
-test "a control that is not built yet changes nothing"
+test "Pin Tab pins and unpins a tab at the start of the grid"
   tap "bar-menu"
   clock settle
+  expect text "menu-pin" == "Pin Tab"
   tap "menu-pin"
-  expect state sheet == "menu"
-  expect state tabs.length == 1
+  expect state sheet == "none"
+  expect state tabs.0.pinned == true
+  clock settle
+  tap "bar-left"
+  clock +400
+  clock settle
+  tap "bar-middle"
+  type "address" "example.com"
+  type "address" key "Enter"
+  clock settle
+  tap "bar-left"
+  clock +400
+  clock settle
+  expect tree has "tab-pin-1"
+  expect layout "tab-1" right <= layout "tab-2" left
+  tap "tab-open-1"
+  clock +400
+  clock settle
+  tap "bar-menu"
+  clock settle
+  expect text "menu-pin" == "Unpin Tab"
+  tap "menu-pin"
+  expect state sheet == "none"
+  expect state tabs.0.pinned == false
+
+test "the search sheet and page menu omit unbuilt placeholder controls"
+  tap "bar-middle"
+  clock settle
+  tap "clear"
+  expect tree missing "voice"
+  tap "scrim"
+  clock settle
+  tap "bar-menu"
+  clock settle
+  expect tree missing "menu-reader"
+  expect tree missing "menu-translate"
 
 // The page's summary. @ref LLP 0003
 test "Summarize turns the page menu into the summary sheet, and its close button returns to the menu"
