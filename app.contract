@@ -352,7 +352,7 @@ component ExactBrowser
   task askClose when closing == "lift"
     after(16, showCloseAll)
   task binSink when closing == "in"
-    after(95, sinkCloseAll)
+    after(105, sinkCloseAll)
   task binReady when closing == "rest"
     after(260, readyCloseAll)
   task binFall when closing == "drop"
