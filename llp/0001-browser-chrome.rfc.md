@@ -758,7 +758,12 @@ updates are no-ops, and coalesces `keepPageUnderBar` sublayer observations via
 `NSClassFromString("WKColorExtensionView")`.
 
 The control above the grid is 4 points below the top inset, and the grid starts 28 points below the
-control. The top inset is the top safe area, and at least 16 points (requirement 20).
+control. The top inset is the top safe area, and at least 16 points (requirement 20). Under Exact's
+content-owner safe-area model (LLP 1123 D14), `#pager`, each `TabPage` scroller, and `sheet-scroll`
+declare `-exact-safe-area-ignore="container"` because the app lays out its full-bleed scrollers and
+bottom clearances explicitly from `exactViewport()` insets (preventing double top/bottom insetting
+and unintended vertical overflow on `#pager`). Horizontal grid padding clears side safe areas with
+`max(16, safeAreaLeft/Right)`.
 `[observed]` With its vertical bar on, the iPhone Duo simulator reported `safeAreaTop` 0 folded and
 unfolded, and the control was 4 points from the top edge there. The vertical bar is off now (see
 "Vertical bar"), and the minimum stays for any device with no top safe area.

@@ -119,6 +119,8 @@ component TabPage
     width: number
     height: number
     top: number
+    padLeft: number
+    padRight: number
     columns: number
     cardWidth: number
     previewHeight: number
@@ -129,11 +131,11 @@ component TabPage
     open: action
     close: action
   view
-    scroll id=id width=width height=height flex-shrink=0 scroll-snap-align="start" scroll-snap-stop="always" testId=id
+    scroll id=id -exact-safe-area-ignore="container" width=width height=height flex-shrink=0 scroll-snap-align="start" scroll-snap-stop="always" testId=id
       column id=`${id}-top` width=width padding-top=top padding-bottom=148
         if tabs.length == 0
           text empty font-size=17 font-weight=500 letter-spacing="-0.01em" color="neutral-600" text-align="center" padding-top=96 testId=`${id}-empty`
-        row flex-wrap="wrap" padding-left=16 padding-right=16 column-gap=14 row-gap=16
+        row flex-wrap="wrap" padding-left=padLeft padding-right=padRight column-gap=14 row-gap=16
           for t, i in tabs key=t.id
             box class=(still ? StillGridItem : GridItem) margin-left=(hingeGap > 0 and i % columns == columns / 2 ? hingeGap : 0)
               if landing and t.id == current and not still
