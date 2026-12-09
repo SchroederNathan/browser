@@ -177,7 +177,7 @@ The values are in `design.contract` and `gpu/src/lib.rs`. They follow LLP 0001#m
 | Arriving blocks | Each new block (lead, heading, paragraph, bullet, image, link row) enters once with a 260 ms ease-out GPU layer fade and 6-point rise (`segBlockEnter` / `summary-block-in`), with no `BoxFilter` blurs, no per-word inline opacity transparency layers, and no `every(45)` polling timer. As tokens stream into the active block, its single CoreText paragraph updates in place. Reopening a cached summary renders immediately (`animation="none"`) without replaying the entrance. |
 | An image skeleton | An angled band of light crosses the picture placeholder every 1.4 seconds, at one speed. |
 | A picture | It fades in over its skeleton over 240 ms (pure opacity, avoiding a long scale recapture tail inside `summaryGlass`). |
-| Stop and Summarize Again | The two pictures trade places (`PictureIn`, `PictureOut`). |
+| Stop and Summarize Again | The two icons trade places symmetrically (`SwapSlot`). |
 
 With Reduce Motion arriving blocks fade in over 180 ms without vertical travel, status words
 cross-fade without vertical travel, image skeletons have no band of light, and `summaryGlass` skips
