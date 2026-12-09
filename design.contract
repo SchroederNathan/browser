@@ -550,9 +550,9 @@ style ThumbnailFace
   overflow="clip"
 
 // A tab card's outer frame and elevated surface. Uses the three-layer subtle border-shadow
-// (`shadow.card`, darkening on hover with `shadow.card-hover`), while the outer frame adds the
-// selected ring (`shadow.card-selected-ring`) behind it so hover never hides selection and neither
-// remounts the card. @ref LLP 0001#tab-grid
+// (`shadow.card`, darkening on hover with `shadow.card-hover`), while the outer frame casts the
+// flush selected border-shadow (`shadow.card-selected`, no gap) so hover never hides selection and
+// neither remounts the card. @ref LLP 0001#tab-grid
 style TabCardFrame
   border-radius="radius.xl"
   corner-shape="-exact-continuous"
