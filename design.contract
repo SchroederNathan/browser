@@ -92,10 +92,13 @@ style Fly
   corner-shape="-exact-continuous"
   transition="translate 260ms cubic-bezier(0.22, 1, 0.36, 1), scale 260ms cubic-bezier(0.22, 1, 0.36, 1)"
 
-// A picture on a surface of the bar (an icon, the plus). Both stay mounted and crossfade with a
-// crisp scale swap on Core Animation (no `filter: blur`, which triggers synchronous CPU snapshots
-// and Metal readbacks on mount and every frame on iOS). @ref LLP 0001#tabs-button
-style PictureIn
+// An icon swap on a bar button or sheet control (transitions.dev `icon-swap`): both icons stay
+// mounted stacked on center and trade places symmetrically over 250 ms ease-in-out with opacity
+// and 0.25x scale. Web and Android also apply the 2 px blur dissolve on the GPU compositor; iOS
+// omits `filter` so opacity and scale lower 100% to Core Animation without `BoxFilter` main-thread
+// snapshots, serial blur-queue snap, or dropped descendant thumbnail shadows. Reduce Motion swaps
+// immediately without transition. @ref LLP 0001#tabs-button
+style SwapLayer
   position="absolute"
   left=0
   top=0
@@ -105,23 +108,20 @@ style PictureIn
   align-items="center"
   justify-content="center"
   pointer-events="none"
-  opacity=1
-  scale=1
-  transition="opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), scale 200ms cubic-bezier(0.22, 1, 0.36, 1)"
 
-style PictureOut
-  position="absolute"
-  left=0
-  top=0
-  width="100%"
-  height="100%"
-  display="flex"
-  align-items="center"
-  justify-content="center"
-  pointer-events="none"
-  opacity=0
-  scale=0.84
-  transition="opacity 140ms ease-out, scale 140ms ease-out"
+component SwapSlot
+  props
+    shown: bool
+    still: bool
+    ios: bool
+  slot
+  view
+    if ios
+      box class=SwapLayer opacity=(shown ? 1 : 0) scale=(shown or still ? 1 : 0.25) transition=(still ? "none" : "opacity 250ms ease-in-out, scale 250ms ease-in-out")
+        children
+    else
+      box class=SwapLayer opacity=(shown ? 1 : 0) scale=(shown or still ? 1 : 0.25) filter=(shown or still ? "none" : "blur(2px)") transition=(still ? "none" : "opacity 250ms ease-in-out, filter 250ms ease-in-out, scale 250ms ease-in-out")
+        children
 
 // A flat fill over a bar surface's glass, for a state the design draws as a solid colour. It is
 // larger than any surface and the surface clips it: a surface's spring does not resize its

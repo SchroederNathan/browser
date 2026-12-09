@@ -10,7 +10,7 @@ use BinCard, CloseAllAlert from "./close-all.contract"
 use SummarySheet, SummaryPage, SummaryStart, SummaryDoc, SummaryDone from "./summary.contract"
 use clearSiteData, ClearedSiteData from "@exact/browser"
 use languageModelAvailability, languageModelResponse, LanguageModelAvailability, LanguageModelResponse from "@exact/language-model"
-use TypeLg, TypeBase, Fly, SheetContent, SheetShell, sheetExit, BarSurface, BarGlassButton, chromeSpring, SheetPull, LoadBar, PictureIn, PictureOut, BarFill, AddressHere, AddressAway, AddressPresent, AddressDismiss, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, GridShown, GridExiting, gridEnter, gridExit, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare, summaryFaviconAnim from "./design.contract"
+use TypeLg, TypeBase, Fly, SheetContent, SheetShell, sheetExit, BarSurface, BarGlassButton, chromeSpring, SheetPull, LoadBar, SwapSlot, BarFill, AddressHere, AddressAway, AddressPresent, AddressDismiss, AddressIn, AddressOut, BesideLowercase, ScrimIn, ScrimOut, GridShown, GridExiting, gridEnter, gridExit, SegmentThumb, ThumbStill, Thumbnail, ThumbnailFace, Bare, summaryFaviconAnim from "./design.contract"
 
 font "Inter"
   100 900 = "assets/fonts/InterVariable.ttf"
@@ -170,6 +170,7 @@ component ExactBrowser
   state menuWarmed = false
 
   // The screen, and the pane the controls sit in: the trailing half of a book fold, else all of it.
+  derive ios = page.platform == "ios"
   derive android = page.platform == "android"
   derive partitioned = page.iframePartition
   derive w = viewport.width
@@ -1178,7 +1179,7 @@ component ExactBrowser
                     scroll -exact-safe-area-ignore="container" width="100%" height="100%" box-sizing="border-box" scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-top=86 padding-left="space-4" padding-right="space-4" padding-bottom=(viewport.safeAreaBottom + 160) testId="sheet-scroll"
                       SummarySheet(phase=summaryPhase, step=summaryStep, trying=summaryTry, asking=pending(begun), hasTokens=(replyText != ""), error=summaryError, reason=summaryReason, title=summaryTitle, url=summaryFor, icons=icons, lead=(match pageText { case some(p) => (pageShown ? p.lead : ""), case none => "" }), leadAlt=(match pageText { case some(p) => p.leadAlt, case none => "" }), leadRatio=(match pageText { case some(p) => p.leadRatio, case none => 1.9 }), pageLinks=(match pageText { case some(p) => (pageShown ? p.links : 0), case none => 0 }), pageImages=(match pageText { case some(p) => (pageShown ? p.images : 0), case none => 0 }), blocks=summaryBlocks, reopened=summaryReopened, width=(contentW - 32), still=viewport.prefersReducedMotion, android=android, open=openSummaryLink, retry=beginSummary)
               column class=SheetContent -exact-exit-animation=sheetExit(android) flex-shrink=0 padding-top="space-4" padding-left="space-4" padding-right="space-4" pan=pullSheet panrelease=dropSheet touch-action="none"
-                SheetField(mode=sheet, busy=summaryBusy, android=android, leaveSummary=leaveSummary, stopSummary=stopSummary, redoSummary=beginSummary, composing=composing, draft=draft, canGoBack=(match active { case some(t) => t.canGoBack, case none => false }), canGoForward=(match active { case some(t) => t.canGoForward, case none => false }), edit=edit, submit=submit, fill=fill, goBack=goBack, goForward=goForward, copyLink=copyLink, reloadPage=reloadPage, editAddress=editAddress)
+                SheetField(mode=sheet, busy=summaryBusy, still=viewport.prefersReducedMotion, ios=ios, android=android, leaveSummary=leaveSummary, stopSummary=stopSummary, redoSummary=beginSummary, composing=composing, draft=draft, canGoBack=(match active { case some(t) => t.canGoBack, case none => false }), canGoForward=(match active { case some(t) => t.canGoForward, case none => false }), edit=edit, submit=submit, fill=fill, goBack=goBack, goForward=goForward, copyLink=copyLink, reloadPage=reloadPage, editAddress=editAddress)
               if sheet == "search"
                 scroll class=SheetContent -exact-safe-area-ignore="container" -exact-exit-animation=sheetExit(android) flex=1 min-height=0 scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-left="space-4" padding-right="space-4" padding-bottom=(not sheetTall or keyboardUp ? 16 : viewport.safeAreaBottom + 16) testId="sheet-scroll"
                   SearchSheet(recents=recents, icons=icons, pick=pick, fill=fill)
@@ -1218,11 +1219,11 @@ component ExactBrowser
             box class=(sheet == "search" and composing ? AddressDismiss : AddressPresent)
               box class=(sheet == "search" and not composing ? AddressAway : AddressHere)
                 text (sheet == "menu" or sheet == "summary" ? shortAddress(url) : hostOf(url)) class=(inTabs ? AddressOut : AddressIn) color=(sheet == "menu" or sheet == "summary" ? "color.text" : "-exact-label") min-width=0 line-clamp=1 testId="address-label"
-          box class=(inTabs and not open ? PictureIn : PictureOut)
+          SwapSlot(shown=(inTabs and not open), still=viewport.prefersReducedMotion, ios=ios)
             Icon(symbol="symbol:add", size=20, color="color.on-accent", weight=400)
 
       button press=pressLeft hatch="open-tabs" class=BarGlassButton glassInteractive=true -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) opacity=(findOpen ? 0 : 1) pointer-events=(findOpen ? "none" : "auto") color-scheme="light" position="absolute" left=leftX bottom=sideBottom width=sideSize height=sideSize z-index=2 border-radius=(sideSize / 2) -exact-glass-tint=(inTabs ? "glass.control" : android ? "glass.bar-android" : "transparent") box-shadow=(android ? (inTabs ? "0 4px 12px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.06)" : "0 8px 24px rgba(40, 10, 20, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.08)") : "none") aria-label=(inTabs ? "Close All Tabs" : "Tabs") inert=(open or asking or findOpen) -exact-hit-slop="4px" testId="bar-left"
-        box class=(inTabs ? PictureOut : PictureIn)
+        SwapSlot(shown=(not inTabs), still=viewport.prefersReducedMotion, ios=ios)
           // The two most recent tabs, the front one on top.
           box width=26 height=26 position="relative"
             box class=Thumbnail left=1 top=7 rotate="-18deg" background-color="thumbnail.behind"
@@ -1241,11 +1242,11 @@ component ExactBrowser
                       image t.shot width=15 height=17 object-fit="cover" object-position="top" alt=""
                   case none
                     box
-        box class=(inTabs ? PictureIn : PictureOut)
+        SwapSlot(shown=inTabs, still=viewport.prefersReducedMotion, ios=ios)
           Icon(symbol="symbol:icon.xmark-square", size=19, color="color.text", weight=500)
 
       button press=pressRight class=BarGlassButton glassInteractive=true -exact-layout-transition=chromeSpring(viewport.prefersReducedMotion, open) opacity=(findOpen ? 0 : 1) pointer-events=(findOpen ? "none" : "auto") color-scheme="light" position="absolute" left=rightX bottom=sideBottom width=sideSize height=sideSize z-index=2 border-radius=(sideSize / 2) -exact-glass-tint=(inTabs ? "glass.control" : android ? "glass.bar-android" : "transparent") box-shadow=(android ? (inTabs ? "0 4px 12px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.06)" : "0 8px 24px rgba(40, 10, 20, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.08)") : "none") aria-label=(inTabs ? "Done" : "New Tab") inert=(open or asking or findOpen) -exact-hit-slop="4px" testId="bar-right"
-        box class=(inTabs ? PictureOut : PictureIn)
+        SwapSlot(shown=(not inTabs), still=viewport.prefersReducedMotion, ios=ios)
           Icon(symbol="symbol:add", size=20, color="-exact-label", weight=400)
-        box class=(inTabs ? PictureIn : PictureOut)
+        SwapSlot(shown=inTabs, still=viewport.prefersReducedMotion, ios=ios)
           Icon(symbol="symbol:checkmark", size=18, color="color.text", weight=600)

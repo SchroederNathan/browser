@@ -3,7 +3,7 @@
 // @ref LLP 0001#sheets
 use Icon from "./icons.contract"
 use Favicon, hostOf, initial, isAddress, shortAddress, faviconOf from "./address.contract"
-use TypeBase, TypeXs, Group, Bare, FieldText, FieldTextBlank, sheetExit, PictureIn, PictureOut, FieldSurface, FieldRingIn, FieldRingOut, LeadingIn, LeadingOut, LeadingGlyphIn, LeadingGlyphOut, TrailingIn, TrailingOut, TrailingGlyphIn, TrailingGlyphOut, BarSurface, FindBarIn, FindBarOut, FindBarStillIn, FindBarStillOut, panelEnter, fade-in from "./design.contract"
+use TypeBase, TypeXs, Group, Bare, FieldText, FieldTextBlank, sheetExit, SwapSlot, FieldSurface, FieldRingIn, FieldRingOut, LeadingIn, LeadingOut, LeadingGlyphIn, LeadingGlyphOut, TrailingIn, TrailingOut, TrailingGlyphIn, TrailingGlyphOut, BarSurface, FindBarIn, FindBarOut, FindBarStillIn, FindBarStillOut, panelEnter, fade-in from "./design.contract"
 
 // The top row of both sheets. It is one row through both, so a press on the address in the page
 // menu turns the menu into the search sheet without a cut: Back and Forward leave to the leading
@@ -16,6 +16,8 @@ component SheetField
     mode: string
     // The model is at work on the summary.
     busy: bool
+    still: bool
+    ios: bool
     android: bool
     leaveSummary: action
     stopSummary: action
@@ -70,15 +72,15 @@ component SheetField
       // Stop while the model writes, and Summarize Again after it. The two pictures trade places.
       box class=(reading ? TrailingIn : TrailingOut) position="absolute" right=8 top=6 width=40 height=40 inert=(not reading)
         button press=stopSummary class=Bare position="absolute" left=0 top=0 width=40 height=40 pointer-events=(busy ? "auto" : "none") aria-hidden=(not busy) aria-label="Stop" -exact-hit-slop="4px" testId="summary-stop"
-          box class=(busy ? PictureIn : PictureOut)
+          SwapSlot(shown=busy, still=still, ios=ios)
             Icon(symbol="symbol:stop-fill", size=14, color="color.text", weight=500)
         button press=redoSummary class=Bare position="absolute" left=0 top=0 width=40 height=40 pointer-events=(busy ? "none" : "auto") aria-hidden=busy aria-label="Summarize Again" -exact-hit-slop="4px" testId="summary-redo"
-          box class=(busy ? PictureOut : PictureIn)
+          SwapSlot(shown=(not busy), still=still, ios=ios)
             Icon(symbol="symbol:refresh", size=17, color="color.text", weight=500)
       // The clear button while the field holds text. @ref LLP 0001#sheets
       box class=(editing ? TrailingIn : TrailingOut) position="absolute" right=6 top=4 width=44 height=44 inert=(not editing or draft == "")
         button press=fill("") class=Bare position="absolute" left=0 top=0 width=44 height=44 pointer-events=(draft == "" ? "none" : "auto") aria-hidden=(draft == "") aria-label="Clear" -exact-hit-slop="2px" testId="clear"
-          box class=(draft == "" ? PictureOut : PictureIn)
+          SwapSlot(shown=(draft != ""), still=still, ios=ios)
             Icon(symbol="symbol:icon.xmark-circle-fill", size=18, color="color.text-secondary", weight=500)
 
 // The search sheet below its field: what the person entered before.

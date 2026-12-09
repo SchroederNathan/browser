@@ -342,6 +342,21 @@ test "the tabs button shows the grid, and Done returns to the page"
   expect tree missing "page-cover"
   expect state flight == "none"
 
+test "bottom bar icon swaps cut cleanly under Reduce Motion"
+  prefer prefers-reduced-motion reduce
+  tap "bar-left"
+  expect state screen == "tabs"
+  expect state flight == "none"
+  expect tree has "tab-1"
+  tap "bar-right"
+  expect state screen == "browse"
+  expect state flight == "none"
+  tap "bar-middle"
+  clock settle
+  tap "clear"
+  expect state draft == ""
+  expect focused "address"
+
 test "a press on the bar while the grid is about to show opens no sheet"
   tap "bar-left"
   tap "bar-middle"
