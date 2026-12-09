@@ -12,6 +12,7 @@ import WebKit
 final class AppHatches: ExactModule {
     #if os(iOS)
     private let pinch = TabOverviewPinch()
+    private let flightChrome = TabFlightChrome()
 
     override func elementConfiguration(_ element: ExactElement, _ configuration: AnyObject) {
         if element.hatch == .page, let configuration = configuration as? WKWebViewConfiguration {
@@ -27,6 +28,10 @@ final class AppHatches: ExactModule {
         if element.hatch == .pinchStage { pinch.stageUpdated(element) }
         if element.hatch == .pinchFace, element.data[.overview] == "flight" { pinch.face = element }
         if element.hatch == .pinchHeader { pinch.headerUpdated(element) }
+        if element.hatch == .pinchFrame { pinch.frameUpdated(element) }
+        if element.hatch == .pinchSurface { pinch.surfaceUpdated(element) }
+        if element.hatch == .flightFrame { flightChrome.frameUpdated(element) }
+        if element.hatch == .flightSurface { flightChrome.surfaceUpdated(element) }
         if element.hatch == .pinchTarget { pinch.targetUpdated(element) }
         if element.hatch == .page { pinch.update(element) }
         if element.hatch == .closeAllBlur { closeAllBlurHatch(element) }
@@ -43,6 +48,10 @@ final class AppHatches: ExactModule {
         if pinch.target === element { pinch.target = nil }
         if pinch.face === element { pinch.face = nil }
         if pinch.header === element { pinch.header = nil }
+        if element.hatch == .pinchFrame { pinch.frameEnded(element) }
+        if element.hatch == .pinchSurface { pinch.surfaceEnded(element) }
+        if element.hatch == .flightFrame { flightChrome.frameEnded(element) }
+        if element.hatch == .flightSurface { flightChrome.surfaceEnded(element) }
         #endif
         // exact:elementEnded
     }
@@ -69,12 +78,317 @@ final class AppHatches: ExactModule {
 let exactModule: ExactModule.Type = AppHatches.self
 
 #if os(iOS)
+private final class FlightCardChrome {
+    private final class DisplayLinkProxy: NSObject {
+        weak var owner: FlightCardChrome?
+        init(_ owner: FlightCardChrome) { self.owner = owner }
+        @objc func tick(_ link: CADisplayLink) { owner?.step(link) }
+    }
+
+    private enum Mode {
+        case bezier(startTime: CFTimeInterval, duration: CFTimeInterval, fromRadius: CGFloat, toRadius: CGFloat, fadeIn: Bool)
+        case spring(startTime: CFTimeInterval, fromRadius: CGFloat, toRadius: CGFloat, fromOpacity: Float, toOpacity: Float)
+    }
+
+    private static let cardCornerRadius: CGFloat = 22
+    private static let springOmega: Double = sqrt(420.0)
+
+    weak var frameElement: ExactElement?
+    weak var surfaceElement: ExactElement?
+    private(set) var scaleK: CGFloat = 1
+    private var currentRadius: CGFloat = 0
+    private var currentShadowOpacity: Float = 0
+    private var mode: Mode?
+    private var displayLink: CADisplayLink?
+    private var layoutRetryPending = false
+
+    private let shadowContainer = CALayer()
+    private let farLayer = CALayer()
+    private let nearLayer = CALayer()
+    private let ringLayer = CALayer()
+    private var lastShadowSize = CGSize.zero
+    private var lastShadowRadius: CGFloat = -1
+    private var lastShadowScaleK: CGFloat = -1
+
+    init() {
+        farLayer.shadowColor = UIColor(white: 0, alpha: 0.08).cgColor
+        farLayer.shadowOpacity = 1
+        nearLayer.shadowColor = UIColor(white: 0, alpha: 0.10).cgColor
+        nearLayer.shadowOpacity = 1
+        ringLayer.shadowColor = UIColor(white: 0, alpha: 0.85).cgColor
+        ringLayer.shadowOpacity = 1
+        ringLayer.shadowOffset = .zero
+        ringLayer.shadowRadius = 0
+        shadowContainer.addSublayer(farLayer)
+        shadowContainer.addSublayer(nearLayer)
+        shadowContainer.addSublayer(ringLayer)
+    }
+
+    deinit {
+        stop()
+        shadowContainer.removeFromSuperlayer()
+    }
+
+    var targetRadius: CGFloat { Self.cardCornerRadius * scaleK }
+
+    func frameUpdated(_ element: ExactElement) {
+        frameElement = element
+        if let raw = element.data[.scale], let parsed = Double(raw), parsed.isFinite, parsed > 0 {
+            scaleK = CGFloat(parsed)
+        }
+        applyCurrent()
+    }
+
+    func surfaceUpdated(_ element: ExactElement) {
+        surfaceElement = element
+        applyCurrent()
+    }
+
+    func frameEnded(_ element: ExactElement) {
+        guard frameElement === element else { return }
+        stop()
+        shadowContainer.removeFromSuperlayer()
+        frameElement = nil
+    }
+
+    func surfaceEnded(_ element: ExactElement) {
+        guard surfaceElement === element else { return }
+        surfaceElement = nil
+    }
+
+    func set(radius: CGFloat, shadowOpacity: Float) {
+        stop()
+        currentRadius = max(0, radius)
+        currentShadowOpacity = max(0, min(1, shadowOpacity))
+        applyCurrent()
+    }
+
+    func animateBezier(duration: CFTimeInterval, fromRadius: CGFloat, toRadius: CGFloat, fadeIn: Bool) {
+        stop()
+        currentRadius = max(0, fromRadius)
+        currentShadowOpacity = fadeIn ? 0 : 1
+        mode = .bezier(startTime: CACurrentMediaTime(), duration: duration, fromRadius: currentRadius, toRadius: max(0, toRadius), fadeIn: fadeIn)
+        applyCurrent()
+        startLink()
+    }
+
+    func animateSpring(toRadius: CGFloat, toShadowOpacity: Float) {
+        stop()
+        mode = .spring(startTime: CACurrentMediaTime(), fromRadius: currentRadius, toRadius: max(0, toRadius), fromOpacity: currentShadowOpacity, toOpacity: max(0, min(1, toShadowOpacity)))
+        startLink()
+    }
+
+    func stop() {
+        displayLink?.invalidate()
+        displayLink = nil
+        mode = nil
+    }
+
+    private func startLink() {
+        let link = CADisplayLink(target: DisplayLinkProxy(self), selector: #selector(DisplayLinkProxy.tick(_:)))
+        if #available(iOS 15.0, *) {
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        }
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    private func step(_ link: CADisplayLink) {
+        guard let mode else { stop(); return }
+        let now = CACurrentMediaTime()
+        switch mode {
+        case let .bezier(startTime, duration, fromRadius, toRadius, fadeIn):
+            let t = max(0, min(1, (now - startTime) / max(0.001, duration)))
+            let p = Self.smoothEaseOut(t)
+            currentRadius = fromRadius + (toRadius - fromRadius) * CGFloat(p)
+            if fadeIn {
+                currentShadowOpacity = Float(min(1, p / 0.45))
+            } else {
+                let rem = 1 - p
+                currentShadowOpacity = Float(min(1, rem / 0.25))
+            }
+            applyCurrent()
+            if t >= 1 {
+                currentRadius = toRadius
+                currentShadowOpacity = fadeIn ? 1 : 0
+                applyCurrent()
+                stop()
+            }
+        case let .spring(startTime, fromRadius, toRadius, fromOpacity, toOpacity):
+            let t = max(0, now - startTime)
+            let w = Self.springOmega
+            let decay = exp(-w * t) * (1 + w * t)
+            let p = max(0, min(1, 1 - decay))
+            currentRadius = fromRadius + (toRadius - fromRadius) * CGFloat(p)
+            currentShadowOpacity = fromOpacity + (toOpacity - fromOpacity) * Float(p)
+            applyCurrent()
+            if t >= 0.42 || decay < 0.001 {
+                currentRadius = toRadius
+                currentShadowOpacity = toOpacity
+                applyCurrent()
+                stop()
+            }
+        }
+    }
+
+    func applyCurrent() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+
+        if let surfaceView = surfaceElement?.view {
+            surfaceView.layer.cornerCurve = .continuous
+            surfaceView.layer.cornerRadius = currentRadius
+            surfaceView.layer.masksToBounds = true
+            if let clip = surfaceView.subviews.first, clip.clipsToBounds && clip.bounds == surfaceView.bounds {
+                clip.layer.cornerCurve = .continuous
+                clip.layer.cornerRadius = currentRadius
+            }
+        }
+
+        guard let frameView = frameElement?.view else { return }
+        frameView.layer.cornerCurve = .continuous
+        frameView.layer.cornerRadius = currentRadius
+        frameView.layer.masksToBounds = false
+
+        if let subs = frameView.layer.sublayers {
+            for sub in subs where sub !== shadowContainer && sub.delegate == nil {
+                if !sub.isHidden { sub.isHidden = true }
+            }
+        }
+        if shadowContainer.superlayer !== frameView.layer {
+            frameView.layer.insertSublayer(shadowContainer, at: 0)
+        } else if frameView.layer.sublayers?.first !== shadowContainer {
+            shadowContainer.removeFromSuperlayer()
+            frameView.layer.insertSublayer(shadowContainer, at: 0)
+        }
+        shadowContainer.opacity = currentShadowOpacity
+
+        let box = frameView.bounds
+        guard !box.isEmpty else {
+            if !layoutRetryPending {
+                layoutRetryPending = true
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.layoutRetryPending = false
+                    self.applyCurrent()
+                }
+            }
+            return
+        }
+
+        if shadowContainer.frame != box { shadowContainer.frame = box }
+        if farLayer.frame != box { farLayer.frame = box }
+        if nearLayer.frame != box { nearLayer.frame = box }
+        if ringLayer.frame != box { ringLayer.frame = box }
+
+        guard lastShadowSize != box.size || abs(lastShadowRadius - currentRadius) > 0.05 || abs(lastShadowScaleK - scaleK) > 0.001 else {
+            return
+        }
+        lastShadowSize = box.size
+        lastShadowRadius = currentRadius
+        lastShadowScaleK = scaleK
+
+        let k = scaleK
+        let r = currentRadius
+
+        farLayer.shadowOffset = CGSize(width: 0, height: 4 * k)
+        farLayer.shadowRadius = 5 * k
+        farLayer.shadowPath = Self.roundedPath(box, radius: r)
+
+        let nearRect = box.insetBy(dx: 1 * k, dy: 1 * k)
+        nearLayer.shadowOffset = CGSize(width: 0, height: 2 * k)
+        nearLayer.shadowRadius = 2 * k
+        nearLayer.shadowPath = Self.roundedPath(nearRect, radius: Self.spreadRadius(r, spread: -1 * k))
+
+        let ringRect = box.insetBy(dx: -2 * k, dy: -2 * k)
+        ringLayer.shadowPath = Self.roundedPath(ringRect, radius: Self.spreadRadius(r, spread: 2 * k))
+    }
+
+    private static func roundedPath(_ rect: CGRect, radius: CGFloat) -> CGPath {
+        guard rect.width > 0, rect.height > 0 else { return CGPath(rect: .zero, transform: nil) }
+        let clamped = min(max(0, radius), min(rect.width, rect.height) / 2)
+        if clamped <= 0.05 { return CGPath(rect: rect, transform: nil) }
+        return UIBezierPath(roundedRect: rect, cornerRadius: clamped).cgPath
+    }
+
+    // CSS Backgrounds 3 §7.1.1 spread corner radius: square stays square and transitions smoothly.
+    private static func spreadRadius(_ r: CGFloat, spread: CGFloat) -> CGFloat {
+        guard r > 0 else { return 0 }
+        if spread < 0 { return max(0, r + spread) }
+        if r >= spread { return r + spread }
+        let t = 1 - (r / spread)
+        return r + spread * (1 - t * t * t)
+    }
+
+    // Exact cubic-bezier(0.22, 1, 0.36, 1) (`smooth-ease-out`), matching `flyTransition`.
+    private static func smoothEaseOut(_ x: Double) -> Double {
+        guard x > 0 else { return 0 }
+        guard x < 1 else { return 1 }
+        let x1 = 0.22, x2 = 0.36
+        var lo = 0.0, hi = 1.0, u = x
+        for _ in 0..<8 {
+            let mu = 1 - u
+            let cx = 3 * mu * mu * u * x1 + 3 * mu * u * u * x2 + u * u * u
+            let dx = cx - x
+            if abs(dx) < 1e-5 { break }
+            let dcx = 3 * mu * mu * x1 + 6 * mu * u * (x2 - x1) + 3 * u * u * (1 - x2)
+            if abs(dcx) > 1e-6 {
+                let next = u - dx / dcx
+                if next > lo && next < hi { u = next; continue }
+            }
+            if dx < 0 { lo = u } else { hi = u }
+            u = (lo + hi) * 0.5
+        }
+        let mu = 1 - u
+        return 3 * mu * mu * u + 3 * mu * u * u + u * u * u
+    }
+}
+
+private final class TabFlightChrome {
+    private let chrome = FlightCardChrome()
+    private var lastFlight = ""
+
+    func frameUpdated(_ element: ExactElement) {
+        chrome.frameUpdated(element)
+        let flight = element.data[.flight] ?? ""
+        guard flight != lastFlight else { return }
+        lastFlight = flight
+        switch flight {
+        case "cover", "drop":
+            chrome.set(radius: 0, shadowOpacity: 0)
+        case "down":
+            chrome.animateBezier(duration: 0.36, fromRadius: 0, toRadius: chrome.targetRadius, fadeIn: true)
+        case "lift":
+            chrome.set(radius: chrome.targetRadius, shadowOpacity: 1)
+        case "up":
+            chrome.animateBezier(duration: 0.40, fromRadius: chrome.targetRadius, toRadius: 0, fadeIn: false)
+        default:
+            chrome.stop()
+        }
+    }
+
+    func surfaceUpdated(_ element: ExactElement) {
+        chrome.surfaceUpdated(element)
+    }
+
+    func frameEnded(_ element: ExactElement) {
+        chrome.frameEnded(element)
+        lastFlight = ""
+    }
+
+    func surfaceEnded(_ element: ExactElement) {
+        chrome.surfaceEnded(element)
+    }
+}
+
 private final class TabOverviewPinch: NSObject, UIGestureRecognizerDelegate {
     weak var button: ExactElement?
     weak var stage: ExactElement?
     weak var target: ExactElement?
     weak var face: ExactElement?
     weak var header: ExactElement?
+    private let chrome = FlightCardChrome()
     private var picture: UIView?
     private var faceRect: CGRect?
     private var pageRect = CGRect.zero
@@ -94,6 +408,22 @@ private final class TabOverviewPinch: NSObject, UIGestureRecognizerDelegate {
         gesture.delegate = self
         return gesture
     }()
+
+    func frameUpdated(_ element: ExactElement) {
+        chrome.frameUpdated(element)
+    }
+
+    func surfaceUpdated(_ element: ExactElement) {
+        chrome.surfaceUpdated(element)
+    }
+
+    func frameEnded(_ element: ExactElement) {
+        chrome.frameEnded(element)
+    }
+
+    func surfaceEnded(_ element: ExactElement) {
+        chrome.surfaceEnded(element)
+    }
 
     func stageUpdated(_ element: ExactElement) {
         stage = element
@@ -184,6 +514,7 @@ private final class TabOverviewPinch: NSObject, UIGestureRecognizerDelegate {
         headerAlpha = 1
         header?.view?.layer.removeAllAnimations()
         header?.view?.alpha = 1
+        chrome.set(radius: 0, shadowOpacity: 0)
         picture?.removeFromSuperview()
         picture = nil
         settling = false
@@ -263,6 +594,7 @@ private final class TabOverviewPinch: NSObject, UIGestureRecognizerDelegate {
                     headerAlpha = 0
                     header?.view?.layer.removeAllAnimations()
                     header?.view?.alpha = 0
+                    chrome.set(radius: 0, shadowOpacity: 0)
                     snapshot.bounds = web.bounds
                     snapshot.center = CGPoint(x: face.bounds.midX, y: face.bounds.midY)
                     snapshot.transform = CGAffineTransform(scaleX: face.bounds.width / web.bounds.width, y: face.bounds.height / web.bounds.height)
@@ -287,6 +619,9 @@ private final class TabOverviewPinch: NSObject, UIGestureRecognizerDelegate {
                 let tracked = CGPoint(x: center.x + offset.x, y: center.y + offset.y)
                 if faceRect != nil {
                     project(in: layer, center: tracked, width: pageRect.width * scale, angle: angle - startAngle)
+                    let cardScale = 1 / max(1, chrome.scaleK)
+                    let p = max(0, min(1, (1 - scale) / max(0.01, 1 - cardScale)))
+                    chrome.set(radius: chrome.targetRadius * p, shadowOpacity: Float(min(1, p / 0.15)))
                     headerAlpha = max(0, min(1, (0.86 - scale) / 0.31))
                     header?.view?.alpha = headerAlpha
                 } else {
@@ -312,6 +647,7 @@ private final class TabOverviewPinch: NSObject, UIGestureRecognizerDelegate {
                         headerView.alpha = targetAlpha
                     }
                 }
+                chrome.animateSpring(toRadius: commit ? chrome.targetRadius : 0, toShadowOpacity: commit ? 1 : 0)
                 project(in: layer, center: CGPoint(x: destination.midX, y: destination.midY), width: destination.width, angle: 0, settle: true, completion: finish)
                 return
             }

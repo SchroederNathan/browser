@@ -1,7 +1,7 @@
 // A tab, its card, and one page of the tab grid (Paper: "04 Tab Grid"). @ref LLP 0001#tab-grid
 use Icon from "./icons.contract"
 use Favicon, hostOf, initial from "./address.contract"
-use Bare, GridItem, StillGridItem, TabCardFrame, TabCardSurface, flyHeaderTransition, emptyEnter, emptyExit, cardCloseExit from "./design.contract"
+use Bare, GridItem, StillGridItem, TabCardFrame, TabCardSurface, flyHeaderTransition, cardSelectedFlightShadow, emptyEnter, emptyExit, cardCloseExit from "./design.contract"
 
 shape BrowserTab
   id: string
@@ -106,8 +106,8 @@ component TabFlightCard
     previewHeight: number
     scaleK: number
   view
-    box id="card-flight" class=TabCardFrame width=width height=(headerHeight + previewHeight) border-radius=(22 * scaleK) corner-shape="-exact-continuous" box-shadow="shadow.card-selected-flight" pointer-events="none"
-      column class=TabCardSurface width=width height=(headerHeight + previewHeight) border-radius=(22 * scaleK) corner-shape="-exact-continuous" box-shadow="none"
+    box id="card-flight" hatch="pinch-frame" data-scale=`${scaleK}` class=TabCardFrame width=width height=(headerHeight + previewHeight) border-radius=(22 * scaleK) corner-shape="-exact-continuous" box-shadow=cardSelectedFlightShadow(scaleK) pointer-events="none"
+      column hatch="pinch-surface" class=TabCardSurface width=width height=(headerHeight + previewHeight) border-radius=(22 * scaleK) corner-shape="-exact-continuous" box-shadow="none"
         row hatch="pinch-header" height=headerHeight flex-shrink=0 align-items="center" padding-left=(12 * scaleK)
           row flex=1 min-width=0 height=headerHeight align-items="center" gap=(8 * scaleK)
             Favicon(src=iconOf(tab), letter=initial(tab.url), size=(18 * scaleK))
@@ -133,8 +133,8 @@ component TabFlightCover
     flight: string
     loaded: action
   view
-    box class=TabCardFrame width=width height=(headerHeight + previewHeight) border-radius=(22 * scaleK) corner-shape="-exact-continuous" box-shadow="shadow.card-selected-flight" pointer-events="none"
-      column class=TabCardSurface width=width height=(headerHeight + previewHeight) border-radius=(22 * scaleK) corner-shape="-exact-continuous" box-shadow="none"
+    box hatch="flight-frame" data-flight=flight data-scale=`${scaleK}` class=TabCardFrame width=width height=(headerHeight + previewHeight) border-radius=(flight == "cover" or flight == "drop" ? 0 : 22 * scaleK) corner-shape="-exact-continuous" box-shadow=(flight == "cover" or flight == "drop" ? "none" : cardSelectedFlightShadow(scaleK)) pointer-events="none"
+      column hatch="flight-surface" class=TabCardSurface width=width height=(headerHeight + previewHeight) border-radius=(flight == "cover" or flight == "drop" ? 0 : 22 * scaleK) corner-shape="-exact-continuous" box-shadow="none"
         row height=headerHeight flex-shrink=0 align-items="center" padding-left=(12 * scaleK) opacity=(flight == "down" or flight == "lift" ? 1 : 0) transition=flyHeaderTransition(flight)
           row flex=1 min-width=0 height=headerHeight align-items="center" gap=(8 * scaleK)
             Favicon(src=iconOf(tab), letter=initial(tab.url), size=(18 * scaleK))

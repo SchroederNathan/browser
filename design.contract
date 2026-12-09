@@ -95,6 +95,9 @@ style Fly
 
 fn flyTransition(flight: string): string = flight == "down" ? "translate 360ms cubic-bezier(0.22, 1, 0.36, 1), scale 360ms cubic-bezier(0.22, 1, 0.36, 1)" : flight == "up" ? "translate 400ms cubic-bezier(0.22, 1, 0.36, 1), scale 400ms cubic-bezier(0.22, 1, 0.36, 1)" : "none"
 fn flyHeaderTransition(flight: string): string = flight == "down" ? "opacity 220ms cubic-bezier(0.22, 1, 0.36, 1) 100ms" : flight == "up" ? "opacity 130ms cubic-bezier(0, 0, 0.2, 1)" : "none"
+// Exact 3-layer `shadow.card-selected` scaled by `scaleK` (`w / cardW`) so full-resolution flying
+// cards (`scale=1 -> cardW/w`) land with identical ring spread and elevation on every column count.
+fn cardSelectedFlightShadow(scaleK: number): string = `0px 0px 0px ${round(2 * scaleK * 100) / 100}px rgba(0, 0, 0, 0.85), 0px ${round(2 * scaleK * 100) / 100}px ${round(4 * scaleK * 100) / 100}px ${round(-1 * scaleK * 100) / 100}px rgba(0, 0, 0, 0.1), 0px ${round(4 * scaleK * 100) / 100}px ${round(10 * scaleK * 100) / 100}px 0px rgba(0, 0, 0, 0.08)`
 
 // An icon swap on a bar button or sheet control (transitions.dev `icon-swap`): both icons stay
 // mounted stacked on center and trade places symmetrically over 250 ms ease-in-out with opacity

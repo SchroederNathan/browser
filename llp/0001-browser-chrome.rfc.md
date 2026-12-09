@@ -613,10 +613,19 @@ content under the bar again.
 ## Tab flights
 
 A full-resolution tab card (`TabFlightCover`: laid out at screen width `w x (flyHeaderH + flyPreviewH)`
-with `flyK = w / cardW`, rounded continuous frame, selected border-shadow `shadow.card-selected-flight`,
+with `flyK = w / cardW`, rounded continuous frame, `scaleK`-scaled three-layer selected border-shadow
+`cardSelectedFlightShadow(scaleK)` matching `shadow.card-selected` on every column count,
 44-point-equivalent warm header with favicon, title and close glyph, and the full-screen page
 snapshot) flies between the screen (`scale=1`) and its grid slot (`scale=cardW / w`) under the bar,
-so the bar stays over it at every moment (requirement 26). Scaling DOWN from full screen keeps
+so the bar stays over it at every moment (requirement 26). On iOS, `FlightCardChrome`
+(`flight-frame`/`flight-surface` for tap flights and `pinch-frame`/`pinch-surface` for pinch)
+animates the card's continuous corner radius (`0 <-> 22 * scaleK`, clipping content overflow on
+every frame) and casts the exact `scaleK`-scaled three-layer `shadow.card-selected` box-shadow
+around the animated continuous outline (fading its opacity smoothly to `0` at full screen so no
+border-shadow arcs appear in the corners on iPhone Duo or iPhone): `360 ms smooth-ease-out` on
+zoom-out (`down`), `400 ms smooth-ease-out` on zoom-in (`up`), 1:1 with finger scale during pinch
+tracking, and critically-damped spring (`stiffness=420, damping=41`) on pinch settle/cancel.
+Scaling DOWN from full screen keeps
 `<image>` decoded at full 3x Retina sharpness with zero blur and zero 2-pixel shift when covering
 or uncovering the live `WKWebView`, and keeps header typography, icons, and corners razor-sharp
 throughout the flight. The cover is placed in the root after the grid and top switcher (`z-index=2`)
@@ -687,8 +696,12 @@ goes above that layer. So the flying page covered the bar until it landed.
 `[observed]` Without the wait for the picture, the grid showed for one frame before the new
 snapshot was drawn over it.
 
-*Agent decision.* The snapshot's bottom corners take the card's radius at the card's size, and the
-value changes at once when a flight starts: a radius does not animate.
+*Agent decision.* On iOS, `FlightCardChrome` animates `cornerRadius` from `0` (full screen) to
+`22 * scaleK` (card slot) with continuous corner clipping and syncs the three-layer
+`shadow.card-selected` shadow paths on every frame (`smooth-ease-out` for tap flights, 1:1 tracking
+plus critically-damped spring for pinch) so full-screen frames show zero corner cutouts on iPhone
+Duo while landing pixel-identically on `TabCard`'s `shadow.card-selected`. Android's `PinchHatch`
+interpolates its rounded-rect outline smoothly from `0` to `22 dp` across pinch progress.
 
 ## Close all
 
