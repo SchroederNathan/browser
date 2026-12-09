@@ -70,6 +70,9 @@
     "open-tabs": [
       "ios",
       "android"
+    ],
+    "close-all-blur": [
+      "ios"
     ]
   },
   "verify": {
@@ -124,6 +127,7 @@
   "data": [
     "active",
     "bar",
+    "blur",
     "covered",
     "desktop",
     "find",
