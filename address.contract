@@ -1,6 +1,10 @@
 // Addresses: what the person typed, what a tab shows, and a site's icon.
 
-fn withoutScheme(url: string): string = url.replaceAll("https://", "").replaceAll("http://", "")
+fn isHttpURL(url: string): bool = url.toLowerCase().startsWith("http://") and url.length > 7 and not url.slice(7).startsWith("/") and not url.slice(7).startsWith(" ")
+fn isHttpsURL(url: string): bool = url.toLowerCase().startsWith("https://") and url.length > 8 and not url.slice(8).startsWith("/") and not url.slice(8).startsWith(" ")
+fn isWebURL(url: string): bool = isHttpURL(url) or isHttpsURL(url)
+fn normalizeWebURL(url: string): string = isHttpsURL(url) ? `https://${url.slice(8)}` : isHttpURL(url) ? `http://${url.slice(7)}` : ""
+fn withoutScheme(url: string): string = url.toLowerCase().startsWith("https://") ? url.slice(8) : url.toLowerCase().startsWith("http://") ? url.slice(7) : url
 fn withoutWww(host: string): string = host.startsWith("www.") ? host.slice(4) : host
 fn withoutQuery(address: string): string = match first(address.split("?")) { case some(a) => a, case none => "" }
 fn withoutSlash(address: string): string = address.endsWith("/") ? address.slice(0, address.length - 1) : address
@@ -9,8 +13,8 @@ fn initial(url: string): string = hostOf(url).slice(0, 1).toUpperCase()
 // "https://www.expo.dev/home?x=1" reads "expo.dev/home".
 fn shortAddress(url: string): string = withoutSlash(withoutQuery(withoutWww(withoutScheme(url))))
 // Text with a dot and no space is an address; any other text is a search.
-fn isAddress(text: string): bool = text.startsWith("http://") or text.startsWith("https://") or (not text.includes(" ") and text.includes("."))
-fn addressOf(text: string): string = text.startsWith("http://") or text.startsWith("https://") ? text : isAddress(text) ? `https://${text}` : `https://www.google.com/search?q=${encodeURIComponent(text)}`
+fn isAddress(text: string): bool = isWebURL(text) or (not text.includes(" ") and text.includes("."))
+fn addressOf(text: string): string = isWebURL(text) ? normalizeWebURL(text) : isAddress(text) ? `https://${text}` : `https://www.google.com/search?q=${encodeURIComponent(text)}`
 // `icons` holds "host address" pairs, the newest first. A site not seen yet answers its /favicon.ico.
 fn faviconOf(icons: string[], host: string): string = match first(icons.filter(i => i.startsWith(`${host} `))) { case some(i) => i.slice(host.length + 1), case none => `https://${host}/favicon.ico` }
 

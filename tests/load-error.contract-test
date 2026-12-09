@@ -1,0 +1,35 @@
+test "failed navigation shows a load error view that recovers on Retry and Go Back" on ios
+  tap "bar-middle"
+  type "address" "OK_URL"
+  type "address" key "Enter"
+  clock until state tabs.0.title == "OK Page" within 15000
+  clock settle
+  expect tree missing "load-error"
+
+  tap "bar-middle"
+  type "address" "FAIL_URL"
+  type "address" key "Enter"
+  clock until state tabs.0.loadError == "network" within 15000
+  clock settle
+  expect tree has "load-error"
+  expect text "load-error-title" == "Can't Open Page"
+  expect tree has "load-error-back"
+  expect tree has "load-error-retry"
+
+  tap "load-error-back"
+  clock settle
+  expect state tabs.0.loadError == ""
+  expect tree missing "load-error"
+
+  tap "bar-middle"
+  type "address" "FLAKY_URL"
+  type "address" key "Enter"
+  clock until state tabs.0.loadError == "network" within 15000
+  clock settle
+  expect tree has "load-error"
+
+  tap "load-error-retry"
+  clock until state tabs.0.title == "Recovered Page" within 15000
+  clock settle
+  expect state tabs.0.loadError == ""
+  expect tree missing "load-error"

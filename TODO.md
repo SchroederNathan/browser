@@ -1,35 +1,33 @@
 # TODO
 
-Controls and behavior that the design shows but the app does not do yet. Each control is on screen
-and has a `testId`. Its code has a `TODO(TODO.md#<section>)` comment.
+Planned controls and behavior that the design shows but the app has not implemented yet. Unbuilt
+controls are kept off screen so the app has no non-functional buttons (App Store Guideline 2.1).
 
 When you build one of these:
 
-1. Replace the `later` action on the control with its own action.
-2. Remove the item from this file and remove the `TODO` comment.
+1. Wire the control to its real action and expose it in the view.
+2. Remove the item from this file.
 3. Add a test to `app.test.contract`.
-
-When you add a control that does nothing yet, add it here in the same form.
 
 ## Voice search
 
-Design: Paper "02 Search", the microphone in the search field. It shows while the field is empty.
-While the field holds text, the clear button (`clear`) is in its place.
+Design: Paper "02 Search", the microphone in the search field. Hidden until implemented.
 
 - [ ] `voice` (`sheets.contract`, `SearchSheet`): start dictation and write the result to the field.
   Exact has `@exact/speech-recognition`. The app must ask for the microphone and speech permissions.
 
 ## Page menu
 
-Design: Paper "03 Page Menu". Code: `sheets.contract`, `MenuSheet`.
+Design: Paper "03 Page Menu". Code: `sheets.contract`, `MenuSheet`. Unbuilt rows are hidden until
+implemented.
 
-- [ ] `menu-pin`, Pin Tab: keep a tab at the start of the grid. `BrowserTab` (`tabs.contract`) needs a `pinned` field.
 - [ ] `menu-reader`, Reader Mode: show the page's article text only.
 - [ ] `menu-translate`, Translate: translate the page. Exact has `@exact/translation`.
 
-These page menu controls work now: Back, Forward, Copy Link, Reload, Share, Close Tab, Page Zoom,
-Summarize, and Site Settings → Reset Zoom. Site permissions and data management are not implemented.
-On iOS and Android, Find on Page and Request Desktop/Mobile Site also work on the current tab.
+These page menu controls work now: Back, Forward, Copy Link, Reload, Pin/Unpin Tab, Share, Close
+Tab, Page Zoom, Summarize, and Site Settings → Reset Zoom. Site permissions and data management are
+not implemented. On iOS and Android, Find on Page and Request Desktop/Mobile Site also work on the
+current tab.
 
 ## Summaries
 
@@ -75,7 +73,6 @@ Private tabs work: the left page of the pager above the tab grid (`app.contract`
 
 ## Pages
 
-- [ ] Show a load error page or banner when a load fails (`navigateerror` currently clears the load progress bar).
 - [ ] Before iOS 26, a page's fixed bottom content stays under the bar. On iOS 26 and later it sits
   above the bar (`modules/apple/PageHatch.swift`). On Android, `modules/android/PageRegistry.kt`
   injects bottom scroll clearance CSS (`scroll-padding-bottom` / `padding-bottom`).
