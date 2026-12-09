@@ -728,7 +728,7 @@ alert:
 - `[observed]` The floor shadow showed through the bin's base as the bin faded. Each shadow is cut
   away where the base covers it (`clip-path`).
 
-The current bin uses the Apple wastebasket emoji with its original alpha channel. Its square aspect ratio stays fixed on Duo. The modal stays above the chrome (`z-index=3`) through every phase, including Cancel, so the blur and veil fade smoothly over the top switcher and bottom bar on exit without popping.
+The current bin uses the Apple wastebasket emoji with its original alpha channel (`assets/wastebasket.png`). Its square aspect ratio stays fixed on Duo. `cardCut` traces the asset's measured wire-wall and bottom-ring centerlines proportionally (`0.082..0.918` at the top lip `0.068 * binH`, tapering to `0.174..0.826` at the bottom ring `0.944 * binH`) via a single static GPU `CAShapeLayer` `clip-path`, and the card fan is centered symmetrically (`fanX` `-14..+14`, `fanTurn` `-6deg..+6deg`), keeping every tab card clipped pixel-cleanly inside the wire mesh at rest and during the drop. The modal stays above the chrome (`z-index=3`) through every phase, including Cancel, so the blur and veil fade smoothly over the top switcher and bottom bar on exit without popping.
 
 *Agent decision.* `color.danger` is Tailwind's red-600 in Display P3,
 `oklch(57.7% 0.245 27.3)`, which iOS draws as `#e6000b` in a screenshot. The recording's button is
