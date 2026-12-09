@@ -26,6 +26,7 @@ final class AppHatches: ExactModule {
         if element.hatch == .openTabs { pinch.button = element }
         if element.hatch == .pinchStage { pinch.stageUpdated(element) }
         if element.hatch == .pinchFace, element.data[.overview] == "flight" { pinch.face = element }
+        if element.hatch == .pinchHeader { pinch.headerUpdated(element) }
         if element.hatch == .pinchTarget { pinch.targetUpdated(element) }
         if element.hatch == .page { pinch.update(element) }
         if element.hatch == .closeAllBlur { closeAllBlurHatch(element) }
@@ -41,6 +42,7 @@ final class AppHatches: ExactModule {
         if pinch.button === element { pinch.button = nil }
         if pinch.target === element { pinch.target = nil }
         if pinch.face === element { pinch.face = nil }
+        if pinch.header === element { pinch.header = nil }
         #endif
         // exact:elementEnded
     }
@@ -72,12 +74,14 @@ private final class TabOverviewPinch: NSObject, UIGestureRecognizerDelegate {
     weak var stage: ExactElement?
     weak var target: ExactElement?
     weak var face: ExactElement?
+    weak var header: ExactElement?
     private var picture: UIView?
     private var faceRect: CGRect?
     private var pageRect = CGRect.zero
     private var startCenter = CGPoint.zero
     private var pivot = CGPoint.zero
     private var startAngle: CGFloat = 0
+    private var headerAlpha: CGFloat = 1
     private var settling = false
     private var awaitingReady = false
     private var awaitingCommit = false
@@ -95,6 +99,15 @@ private final class TabOverviewPinch: NSObject, UIGestureRecognizerDelegate {
         stage = element
         if awaitingCommit && element.data[.overview] != "pinching" {
             finishCleanup()
+        }
+    }
+
+    func headerUpdated(_ element: ExactElement) {
+        header = element
+        // Keep alpha at 1 while parked offscreen so Exact pre-rasterizes the card title before a
+        // pinch begins; only mirror the tracked alpha while a pinch is actively projecting it.
+        if picture != nil && !settling {
+            element.view?.alpha = headerAlpha
         }
     }
 
@@ -168,6 +181,9 @@ private final class TabOverviewPinch: NSObject, UIGestureRecognizerDelegate {
         awaitingReady = false
         awaitingCommit = false
         resetProjection()
+        headerAlpha = 1
+        header?.view?.layer.removeAllAnimations()
+        header?.view?.alpha = 1
         picture?.removeFromSuperview()
         picture = nil
         settling = false
@@ -244,6 +260,9 @@ private final class TabOverviewPinch: NSObject, UIGestureRecognizerDelegate {
                 snapshot.isUserInteractionEnabled = false
                 if !UIAccessibility.isReduceMotionEnabled, let face = face?.view, face.window === layer.window, !face.bounds.isEmpty {
                     faceRect = face.convert(face.bounds, to: layer)
+                    headerAlpha = 0
+                    header?.view?.layer.removeAllAnimations()
+                    header?.view?.alpha = 0
                     snapshot.bounds = web.bounds
                     snapshot.center = CGPoint(x: face.bounds.midX, y: face.bounds.midY)
                     snapshot.transform = CGAffineTransform(scaleX: face.bounds.width / web.bounds.width, y: face.bounds.height / web.bounds.height)
@@ -268,6 +287,8 @@ private final class TabOverviewPinch: NSObject, UIGestureRecognizerDelegate {
                 let tracked = CGPoint(x: center.x + offset.x, y: center.y + offset.y)
                 if faceRect != nil {
                     project(in: layer, center: tracked, width: pageRect.width * scale, angle: angle - startAngle)
+                    headerAlpha = max(0, min(1, (0.86 - scale) / 0.31))
+                    header?.view?.alpha = headerAlpha
                 } else {
                     picture.center = tracked
                     picture.transform = transform
@@ -284,6 +305,13 @@ private final class TabOverviewPinch: NSObject, UIGestureRecognizerDelegate {
             }
             if faceRect != nil {
                 let destination = card ?? pageRect
+                if let headerView = header?.view {
+                    headerView.layer.removeAllAnimations()
+                    let targetAlpha: CGFloat = commit ? 1 : 0
+                    UIView.animate(withDuration: commit ? 0.22 : 0.14, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
+                        headerView.alpha = targetAlpha
+                    }
+                }
                 project(in: layer, center: CGPoint(x: destination.midX, y: destination.midY), width: destination.width, angle: 0, settle: true, completion: finish)
                 return
             }
