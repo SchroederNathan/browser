@@ -55,6 +55,16 @@ style BarSurface
   backgroundMaterial="glass"
   border-width=0
 
+// Interactive Liquid Glass surface for bottom-bar buttons. Setting `-exact-press-scale=1` claims
+// authored press ownership so Exact's default opacity dim does not run (`opacity < 1` breaks
+// `UIVisualEffectView` compositing) and lets UIKit's `UIGlassEffect(isInteractive: true)` own the
+// full morph and specular press glow.
+style BarGlassButton
+  backgroundMaterial="glass"
+  border-width=0
+  padding=0
+  -exact-press-scale=1
+
 // The layer around the middle surface that a finger pulls. It follows the finger by `translate`
 // with no transition. When the finger lifts, it returns on the spring that then moves the surface:
 // the open branch of `chromeSpring` while the sheet stays open, the return branch as it closes. The two movements are

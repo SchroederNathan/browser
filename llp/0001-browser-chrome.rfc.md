@@ -139,8 +139,8 @@ semantic roles, five type sizes, six radii and seven spacing steps. `[observed]`
   requirement 39): open sheets (`bar-middle-surface` while open), tab cards and flights (`TabCard`,
   `TabFlightCard`, `TabFace`, `CardIn`, `CardBack`, `Fly`), grouped surfaces (`Group`), menu tiles,
   the Page Zoom stepper, summary pictures, favicons, tabs-button thumbnails, and the tab-count
-  badge. Full capsules (`radius.full`, closed `bar-middle-surface`) and circles (`bar-left-surface`,
-  `bar-right-surface`) stay `round` so their ends remain half-circles on every host and their
+  badge. Full capsules (`radius.full`, closed `bar-middle-surface`) and circles (`bar-left`,
+  `bar-right`) stay `round` so their ends remain half-circles on every host and their
   shadows and surface clips match their layer geometry on iOS (`CALayer.cornerCurve = .continuous`
   already bends to half-circles at `r = h/2`, whereas Exact's outline clamps `-exact-continuous` at
   `apple_radius_limit` and CSS `superellipse(1.6)` squares off pills and circles on the web).
@@ -196,28 +196,38 @@ sheet settles after a small overshoot.
 
 ## Liquid Glass
 
-`BarGrow` and `BarSettle` set `backgroundMaterial="glass"`: `UIGlassEffect` on iOS 26 and later. Each state
-tints the glass with a token: `glass.sheet`, `glass.control`, `glass.accent`. In the browse state
-the glass has no tint.
+`BarSurface` and `BarGlassButton` set `backgroundMaterial="glass"`: `UIGlassEffect` on iOS 26 and
+later. Each state tints the glass with a token: `glass.sheet`, `glass.control`, `glass.accent`. In
+the browse state the glass has no tint.
+
+All bottom-bar controls use interactive Liquid Glass (`glassInteractive`, requirement 41) so the
+whole glass capsule or disc swells and lights under a press on iOS:
+
+- The outer buttons (`bar-left` and `bar-right`) are `button` nodes directly styled with
+  `BarGlassButton` (`backgroundMaterial="glass"`, `-exact-press-scale=1`) and `glassInteractive=true`,
+  with no `overflow="clip"` and no `box-shadow` on iOS so UIKit's `UIGlassEffect` swells freely
+  past its resting 48-point bounds without clipping. Setting `-exact-press-scale=1` claims authored
+  press ownership so Exact's default opacity dim does not run (`opacity < 1` breaks
+  `UIVisualEffectView` compositing).
+- The middle pill (`bar-middle-surface`) sets `glassInteractive=(not open)` and its child buttons
+  (`bar-middle`, `bar-menu`, `bar-reload`) set `-exact-press-scale=1` so the whole capsule morphs
+  cleanly under any press while icons stay crisp. On iOS, `bar-middle-surface` omits the CSS
+  `box-shadow` and `BarFill` while closed (relying on `UIGlassEffect`'s native elevation shadow and
+  `-exact-glass-tint="glass.accent"` so no un-swelled inner pill or shadow rim ghosts inside the
+  swelling glass), and holds `overflow="clip"` only while a sheet is open or closing (`sheetClip`,
+  cleared 220 ms after close) or while `LoadBar` is active.
 
 *Agent decision.* The Paper screens draw the browse bar as white at 18% with white text and icons.
 On real glass the text and icons use the platform label colour (`-exact-label`). `[observed]` On the
 simulator the glass stays light over a white page and over a dark page, so white content cannot be
 read over a white page, and label-coloured content can be read over both.
 
-*Agent decision.* On the tab grid the design draws the plus button black and the side buttons
-`neutral-200`. A tint alone left the glass lighter than that, so a flat fill (`BarFill`) fades in
-over the glass at 0.8 and 0.7.
-
-The fill is larger than any surface, and each surface clips it to its own shape (requirement 22).
-`[observed]` A surface's spring moves and resizes the surface only. A child keeps its final layout
-while the surface moves, so a fill of the surface's own size showed a lighter band with a moving
-edge as the pill shrank into the plus button, and a square inside each round side button on the way
-back. `[observed]` A `background-color` on the glass surface itself is not an alternative: on the
-simulator it left the side buttons white.
-
-*Agent decision.* The tint alphas (0.78, 0.7, 0.88) and the fill alphas are a judgment. The design draws these surfaces
-as flat fills (`neutral-100`, `neutral-200`, `neutral-900`); the alphas let the page show through.
+*Agent decision.* On Web and Android, `BarFill` fades in over the tab grid's plus button at 0.8
+while `overflow="clip"` clips it to the pill shape (requirement 22). On iOS, `UIGlassEffect`
+tints the whole swelling glass via `glass.control` and `glass.accent` directly so no flat child
+fill fights the interactive glass morph. `[observed]` Verified at 60 fps on iPhone 18 Pro Max
+(iOS 27.2) across all browse (`bar-left`, `bar-menu`, `bar-middle`, `bar-reload`, `bar-right`) and
+tab-grid (`bar-left`, `bar-middle`, `bar-right`) bottom-bar presses.
 
 ## Tabs button
 
