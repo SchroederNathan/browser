@@ -619,12 +619,15 @@ with `flyK = w / cardW`, rounded continuous frame, `scaleK`-scaled three-layer s
 snapshot) flies between the screen (`scale=1`) and its grid slot (`scale=cardW / w`) under the bar,
 so the bar stays over it at every moment (requirement 26). On iOS, `FlightCardChrome`
 (`flight-frame`/`flight-surface` for tap flights and `pinch-frame`/`pinch-surface` for pinch)
-animates the card's continuous corner radius (`0 <-> 22 * scaleK`, clipping content overflow on
-every frame) and casts the exact `scaleK`-scaled three-layer `shadow.card-selected` box-shadow
-around the animated continuous outline (fading its opacity smoothly to `0` at full screen so no
-border-shadow arcs appear in the corners on iPhone Duo or iPhone): `360 ms smooth-ease-out` on
-zoom-out (`down`), `400 ms smooth-ease-out` on zoom-in (`up`), 1:1 with finger scale during pinch
-tracking, and critically-damped spring (`stiffness=420, damping=41`) on pinch settle/cancel.
+keeps the underlying Contract frame at static `border-radius=0` / `box-shadow="none"` so Exact never
+overwrites corner clipping mid-flight, and drives scale-compensated screen-space continuous corner
+radius (`0 <-> 22 pt` visually, `22 * p / currentScale` locally, clipping content overflow on every
+frame without mid-flight overshoot) plus the exact screen-space three-layer `shadow.card-selected`
+box-shadow (`2 pt` ring and `0 2 4 -1` / `0 4 10 0` elevation scaled by `1 / currentScale`, fading
+smoothly to `0` at full screen so no border-shadow arcs or thick strokes appear in the corners on
+iPhone Duo or iPhone): locked to Core Animation's live presentation transform on `360 ms
+smooth-ease-out` zoom-out (`down`), `400 ms smooth-ease-out` zoom-in (`up`), 1:1 finger scale during
+pinch tracking, and critically-damped spring (`stiffness=420, damping=41`) on pinch settle/cancel.
 Scaling DOWN from full screen keeps
 `<image>` decoded at full 3x Retina sharpness with zero blur and zero 2-pixel shift when covering
 or uncovering the live `WKWebView`, and keeps header typography, icons, and corners razor-sharp
@@ -703,12 +706,15 @@ goes above that layer. So the flying page covered the bar until it landed.
 `[observed]` Without the wait for the picture, the grid showed for one frame before the new
 snapshot was drawn over it.
 
-*Agent decision.* On iOS, `FlightCardChrome` animates `cornerRadius` from `0` (full screen) to
-`22 * scaleK` (card slot) with continuous corner clipping and syncs the three-layer
-`shadow.card-selected` shadow paths on every frame (`smooth-ease-out` for tap flights, 1:1 tracking
-plus critically-damped spring for pinch) so full-screen frames show zero corner cutouts on iPhone
-Duo while landing pixel-identically on `TabCard`'s `shadow.card-selected`. Android's `PinchHatch`
-interpolates its rounded-rect outline smoothly from `0` to `22 dp` across pinch progress.
+*Agent decision.* On iOS, `FlightCardChrome` animates scale-compensated screen-space `cornerRadius`
+from `0` (full screen) to `22 pt` (card slot, `22 * p / currentScale` locally) with continuous
+corner clipping and syncs the scale-compensated three-layer `shadow.card-selected` shadow paths on
+every frame (locked to Core Animation's live presentation transform on `smooth-ease-out` tap
+flights, 1:1 finger tracking plus critically-damped spring on pinch) so full-screen frames show zero
+corner cutouts, mid-flight corners never overshoot `22 pt`, the border ring stays a uniform `2 pt`
+on iPhone Duo and iPhone, and landing matches `TabCard`'s `shadow.card-selected` pixel-identically.
+Android's `PinchHatch` interpolates its rounded-rect outline monotonically from `0` to `22 dp`
+screen-space across pinch progress.
 
 ## Close all
 

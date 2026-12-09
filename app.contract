@@ -1187,7 +1187,7 @@ component ExactBrowser
           match active
             case some(t)
               box position="absolute" left=(w + 32) top=0 width=w inert=true color-scheme="light"
-                TabFlightCard(tab=t, width=w, headerHeight=flyHeaderH, previewHeight=flyPreviewH, scaleK=flyK, warmIcon=warmIcons.includes(iconOf(t)))
+                TabFlightCard(tab=t, width=w, headerHeight=flyHeaderH, previewHeight=flyPreviewH, scaleK=flyK, ios=ios, warmIcon=warmIcons.includes(iconOf(t)))
             case none
               box display="none"
 
@@ -1198,7 +1198,7 @@ component ExactBrowser
         match active
           case some(t)
             box class=Fly position="absolute" left=0 top=0 width=w height=flyCardH z-index=2 opacity=(flight == "lift" or flight == "cover" ? 0 : 1) translate=`${flyX}px ${flyY}px` scale=flyScale transition=flyTransition(flight) pointer-events="none" color-scheme="light" testId="page-cover"
-              TabFlightCover(tab=t, width=w, headerHeight=flyHeaderH, previewHeight=flyPreviewH, scaleK=flyK, flight=flight, warmIcon=warmIcons.includes(iconOf(t)), loaded=coverLoaded)
+              TabFlightCover(tab=t, width=w, headerHeight=flyHeaderH, previewHeight=flyPreviewH, scaleK=flyK, flight=flight, ios=ios, warmIcon=warmIcons.includes(iconOf(t)), loaded=coverLoaded)
           case none
             box
 

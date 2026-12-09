@@ -269,7 +269,7 @@ internal class TabOverviewPinch {
                     val s = currentScale.coerceIn(0.15f, 1f)
                     val cardScale = (target?.frame?.width()?.let { (it * density) / pageWidthPx.coerceAtLeast(1f) } ?: 0.45f).coerceIn(0.15f, 0.95f)
                     val p = ((1f - s) / (1f - cardScale)).coerceIn(0f, 1f)
-                    val corner = (radiusPx / cardScale) * p
+                    val corner = (radiusPx * p) / s.coerceAtLeast(cardScale)
                     outline.setRoundRect(0, 0, view.width, view.height, corner)
                 }
             }
