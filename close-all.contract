@@ -87,7 +87,7 @@ component CloseAllAlert
     // The app draws this alert, as the cards fly into it: a native alert has no room for them. The
     // grid and the bar under it are inert while it shows (app.contract).
     // exact-accept lower-dialog-role
-    box position="absolute" left=0 top=0 width=width height=height z-index=(phase == "lift" or phase == "back" ? 1 : 3) role="alertdialog" aria-modal=true aria-label=title testId="close-all"
+    box position="absolute" left=0 top=0 width=width height=height z-index=(phase == "lift" or phase == "back" ? 1 : 3) color-scheme="light" role="alertdialog" aria-modal=true aria-label=title testId="close-all"
       // GPU backdrop blur beneath the surface wash so the grid behind blurs smoothly as it fades
       // into `veil.wash` (`color.surface`). On iOS, `close-all-blur` animates a native
       // `UIVisualEffectView.effect` on the compositor; Web and Android fade `backdrop-filter`.

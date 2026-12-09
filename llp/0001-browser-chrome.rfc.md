@@ -761,6 +761,16 @@ page has no design, so it looks like the regular page and shows "No private tabs
 lands in it with no crop. The Paper screens draw cards 268 points high (216 on the folded Duo);
 with the screen's ratio a card on the iPhone frame is 472 points high.
 
+Each tab card (`TabCard`, `TabFace`, `TabFlightCard`) replaces the old single flat shadow with the
+three-layer subtle border-shadow (`shadow.card`, requirement 42): in light mode
+`0px 0px 0px 1px rgb(0 0 0 / 0.06), 0px 1px 2px -1px rgb(0 0 0 / 0.06), 0px 2px 4px 0px rgb(0 0 0 / 0.04)`,
+darkening on `:hover` (`shadow.card-hover`) to `0.08 / 0.08 / 0.06`; in dark mode
+`0px 0px 0px 1px rgb(255 255 255 / 0.08)`, brightening on `:hover` to `0.12` (the second and third
+layers resolve to zero alpha in dark mode so native hosts omit them). An outer `TabCardFrame` casts
+the selected ring (`shadow.card-selected-ring`: `0px 0px 0px 3px color.surface, 0px 0px 0px 5px color.accent`)
+behind `TabCardSurface` so hover darkening never hides selection and selection changes never remount
+the card.
+
 The grid has 2 columns in a compact layout, 3 in regular portrait and 4 in regular landscape.
 `[observed]` Paper screens. Across a book fold the grid is two columns on each side of the hinge.
 
