@@ -66,6 +66,19 @@ theme
   // A card's drop shadow and hairline ring in the tabs button.
   thumbnail.shadow = rgb(0 0 0 / 0.32)  scheme=fixed
   thumbnail.ring = rgb(0 0 0 / 0.22)  scheme=fixed
+  // Three-layer subtle border-shadow for tab cards (light + dark, resting + hover + selected).
+  card.shadow-ring = light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.08))
+  card.shadow-near = light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0))
+  card.shadow-far = light-dark(rgb(0 0 0 / 0.04), rgb(0 0 0 / 0))
+  card.shadow-ring-hover = light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.12))
+  card.shadow-near-hover = light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0))
+  card.shadow-far-hover = light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0))
+  card.selected-ring = light-dark(rgb(0 0 0 / 0.85), rgb(255 255 255 / 0.85))
+  card.selected-near = light-dark(rgb(0 0 0 / 0.10), rgb(0 0 0 / 0))
+  card.selected-far = light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0))
+  shadow.card: box-shadow = 0px 0px 0px 1px card.shadow-ring, 0px 1px 2px -1px card.shadow-near, 0px 2px 4px 0px card.shadow-far
+  shadow.card-hover: box-shadow = 0px 0px 0px 1px card.shadow-ring-hover, 0px 1px 2px -1px card.shadow-near-hover, 0px 2px 4px 0px card.shadow-far-hover
+  shadow.card-selected: box-shadow = 0px 0px 0px 2px card.selected-ring, 0px 2px 4px -1px card.selected-near, 0px 4px 10px 0px card.selected-far
   // The ring of the search field, and the same ring clear, so it can fade.
   field.ring = rgb(163 163 163)  scheme=fixed
   field.ring-clear = rgb(163 163 163 / 0)  scheme=fixed
@@ -74,10 +87,10 @@ theme
   skeleton.shine-clear = rgb(255 255 255 / 0)  scheme=fixed
   // The dark wash over the page behind an open sheet.
   scrim.tint = rgb(0 0 0 / 0.32)  scheme=fixed
-  // The close-all alert: the solid opaque white backdrop over the grid; the bin's frosted body, its
+  // The close-all alert: backdrop matching the tab grid surface (`color.surface`); the bin's frosted body, its
   // shading, its lip and the shade under the lip; its opening; and the shadow under it. The Close
   // button is tinted with `color.danger`.
-  veil.wash = paper-white
+  veil.wash = color.surface
   bin.rim = neutral-200
   bin.rim-deep = neutral-400
   bin.frost-top = rgb(252 252 254 / 0.88)  scheme=fixed

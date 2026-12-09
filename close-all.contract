@@ -3,7 +3,7 @@
 // leaves; on Cancel they fly back to their places in the grid. @ref LLP 0001#close-all
 use Icon from "./icons.contract"
 use BrowserTab, TabFace from "./tabs.contract"
-use Bare, TypeLg, WashIn, WashOut, ScaleIn, ScaleOut, FadeIn, FadeOut, BinIn, BinOut, ArcRise, ArcSink, CardIn, CardBack, CardHold, CardFall from "./design.contract"
+use Bare, TypeLg, WashIn, WashOut, BlurWashIn, BlurWashOut, ScaleIn, ScaleOut, FadeIn, FadeOut, BinIn, BinOut, ArcRise, ArcSink, CardIn, CardBack, CardHold, CardFall from "./design.contract"
 
 // A card in the stack, and where it was in the grid when the alert opened.
 shape BinCard
@@ -28,6 +28,7 @@ component CloseAllAlert
     cards: BinCard[]
     current: string
     private: bool
+    ios: bool
     // The tabs on the page, and the tabs of the other kind, which stay.
     count: number
     others: number
@@ -48,9 +49,9 @@ component CloseAllAlert
   derive binW = binH
   // How much of the front card shows above the bin's rim.
   derive peek = 56
-  // How far a card rises over the bin on its way in. A card is tall, so it rises far enough that
-  // it does not hang below the bin as it comes in.
-  derive lift = 120
+  // How far a card rises over the bin on its way in: a subtle hop that clears the rim and gives
+  // `ArcSink`'s underdamped spring room to plop into the bin with a tiny settle bounce.
+  derive lift = round(binH * 0.16)
   // From the icon's top to Cancel's bottom: the icon, the title and the message, the stack above
   // the rim, the bin, the button and Cancel.
   derive blockH = 304 + binH
@@ -86,10 +87,27 @@ component CloseAllAlert
     // The app draws this alert, as the cards fly into it: a native alert has no room for them. The
     // grid and the bar under it are inert while it shows (app.contract).
     // exact-accept lower-dialog-role
-    box position="absolute" left=0 top=0 width=width height=height z-index=(phase == "back" ? 0 : 2) role="alertdialog" aria-modal=true aria-label=title testId="close-all"
-      // The grid behind fades to solid white with no transparency. It does not blur: on iOS a filter
-      // is drawn as a picture of its box, and a picture of the grid stopped the frames for about 100 ms.
-      box class=(shown ? WashIn : WashOut) background-color="veil.wash" aria-hidden=true testId="close-all-veil"
+    box position="absolute" left=0 top=0 width=width height=height z-index=3 color-scheme="light" role="alertdialog" aria-modal=true aria-label=title testId="close-all"
+      // GPU backdrop blur beneath the surface wash so the grid behind blurs smoothly as it fades
+      // into `veil.wash` (`color.surface`). On iOS, `close-all-blur` animates a native
+      // `UIVisualEffectView.effect` on the compositor; Web and Android fade `backdrop-filter`.
+      if ios
+        box hatch="close-all-blur" data-blur=(shown ? "in" : "out") position="absolute" left=0 top=0 width="100%" height="100%" pointer-events="none" aria-hidden=true testId="close-all-blur"
+      else
+        box class=(shown ? BlurWashIn : BlurWashOut) backdrop-filter="blur(18px)" pointer-events="none" aria-hidden=true testId="close-all-blur"
+      box class=(shown ? WashIn : WashOut) background-color="veil.wash" pointer-events="none" aria-hidden=true testId="close-all-veil"
+      // The cards and bin sit behind the header and action buttons so flying cards from top or
+      // bottom rows glide into the bin without covering the title or Close button.
+      box position="absolute" left=0 top=0 width=width height=height clip-path=(cut ? cardCut : "none") pointer-events="none" aria-hidden=true
+        for c, i in cards key=c.tab.id
+          box class=(phase == "in" ? ArcRise : ArcSink) width=cardWidth height=cardH translate=(phase == "in" ? `0px ${0 - lift}px` : "0px 0px")
+            box class=(falling ? CardFall : CardHold) width=cardWidth height=cardH
+              box class=(phase == "back" ? CardBack : CardIn) width=cardWidth height=cardH
+                translate=(home ? `${c.at.x}px ${c.at.y}px` : `${centerX + fanX(i, n) - cardWidth / 2}px ${rim - peek + fanY(i, n) + cardH * stackScale / 2 - cardH / 2}px`)
+                scale=(home ? 1 : stackScale)
+                rotate=(home ? "0deg" : `${fanTurn(i, n)}deg`)
+                TabFace(tab=c.tab, selected=(c.tab.id == current), width=cardWidth, previewHeight=previewHeight)
+      image "assets/wastebasket.png" class=(shown ? BinIn : BinOut) left=binL top=rim width=binW height=binH object-fit="contain" alt="" pointer-events="none" testId="close-all-bin"
       // The non-interactive header and note scale cleanly on Core Animation (`ScaleIn`/`ScaleOut`);
       // the interactive Cancel button sits as a sibling so its fade stays CA-lowered too.
       box class=(shown ? ScaleIn : ScaleOut) pointer-events="none"
@@ -114,15 +132,3 @@ component CloseAllAlert
         text label font-family="system-ui" font-size=17 font-weight=400 color="color.on-accent"
       button appearance="auto" buttonStyle="prominent-glass" accent-color="color.danger" press=confirm visibility=(blurred ? "visible" : "hidden") position="absolute" left=(centerX - buttonW / 2) top=buttonTop width=buttonW height=52 testId="close-all-confirm"
         text label testId="close-all-label"
-      // The cards. A card is taller than the bin is deep, so what is outside the bin below its rim
-      // is cut off (`cut`), and a card falls through the bin's bottom out of sight.
-      box position="absolute" left=0 top=0 width=width height=height clip-path=(cut ? cardCut : "none") pointer-events="none" aria-hidden=true
-        for c, i in cards key=c.tab.id
-          box class=(phase == "in" ? ArcRise : ArcSink) width=cardWidth height=cardH translate=(phase == "in" ? `0px ${0 - lift}px` : "0px 0px")
-            box class=(falling ? CardFall : CardHold) width=cardWidth height=cardH
-              box class=(phase == "back" ? CardBack : CardIn) width=cardWidth height=cardH
-                translate=(home ? `${c.at.x}px ${c.at.y}px` : `${centerX + fanX(i, n) - cardWidth / 2}px ${rim - peek + fanY(i, n) + cardH * stackScale / 2 - cardH / 2}px`)
-                scale=(home ? 1 : stackScale)
-                rotate=(home ? "0deg" : `${fanTurn(i, n)}deg`)
-                TabFace(tab=c.tab, selected=(c.tab.id == current), width=cardWidth, previewHeight=previewHeight)
-      image "assets/wastebasket.png" class=(shown ? BinIn : BinOut) left=binL top=rim width=binW height=binH object-fit="contain" alt="" pointer-events="none" testId="close-all-bin"

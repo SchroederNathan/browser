@@ -117,6 +117,17 @@ These come from the request of 2026-12-05. `[confirmed]` Nathan Schroeder, 2026-
 
 39. All rounded rectangles use continuous corner curves (`corner-shape="-exact-continuous"`).
 
+These come from the request of 2026-12-08. `[confirmed]` Nathan Schroeder, 2026-12-08.
+
+40. Close All transitions every tab visible on screen (not capped at five), uses a subtler arc into
+    the bin (`lift = round(binH * 0.16)`) with a small spring bounce as cards settle into the bin
+    (`-exact-spring(480, 17, 1)`), blurs the background smoothly as it fades away, and fades to the
+    tabs screen background color (`color.surface`, `#f5f5f5`).
+41. All buttons on the bottom bars use interactive Liquid Glass so they morph and swell under a
+    press.
+42. Tab cards use the three-layer subtle border-shadow (`shadow.card`, with darker hover and
+    dark-mode variants).
+
 ## Design system
 
 The Paper page "Browser Design System" (Tailwind neutral, Inter, v0.1) gives a palette, eight
@@ -129,8 +140,8 @@ semantic roles, five type sizes, six radii and seven spacing steps. `[observed]`
   requirement 39): open sheets (`bar-middle-surface` while open), tab cards and flights (`TabCard`,
   `TabFlightCard`, `TabFace`, `CardIn`, `CardBack`, `Fly`), grouped surfaces (`Group`), menu tiles,
   the Page Zoom stepper, summary pictures, favicons, tabs-button thumbnails, and the tab-count
-  badge. Full capsules (`radius.full`, closed `bar-middle-surface`) and circles (`bar-left-surface`,
-  `bar-right-surface`) stay `round` so their ends remain half-circles on every host and their
+  badge. Full capsules (`radius.full`, closed `bar-middle-surface`) and circles (`bar-left`,
+  `bar-right`) stay `round` so their ends remain half-circles on every host and their
   shadows and surface clips match their layer geometry on iOS (`CALayer.cornerCurve = .continuous`
   already bends to half-circles at `r = h/2`, whereas Exact's outline clamps `-exact-continuous` at
   `apple_radius_limit` and CSS `superellipse(1.6)` squares off pills and circles on the web).
@@ -186,28 +197,38 @@ sheet settles after a small overshoot.
 
 ## Liquid Glass
 
-`BarGrow` and `BarSettle` set `backgroundMaterial="glass"`: `UIGlassEffect` on iOS 26 and later. Each state
-tints the glass with a token: `glass.sheet`, `glass.control`, `glass.accent`. In the browse state
-the glass has no tint.
+`BarSurface` and `BarGlassButton` set `backgroundMaterial="glass"`: `UIGlassEffect` on iOS 26 and
+later. Each state tints the glass with a token: `glass.sheet`, `glass.control`, `glass.accent`. In
+the browse state the glass has no tint.
+
+All bottom-bar controls use interactive Liquid Glass (`glassInteractive`, requirement 41) so the
+whole glass capsule or disc swells and lights under a press on iOS:
+
+- The outer buttons (`bar-left` and `bar-right`) are `button` nodes directly styled with
+  `BarGlassButton` (`backgroundMaterial="glass"`, `-exact-press-scale=1`) and `glassInteractive=true`,
+  with no `overflow="clip"` and no `box-shadow` on iOS so UIKit's `UIGlassEffect` swells freely
+  past its resting 48-point bounds without clipping. Setting `-exact-press-scale=1` claims authored
+  press ownership so Exact's default opacity dim does not run (`opacity < 1` breaks
+  `UIVisualEffectView` compositing).
+- The middle pill (`bar-middle-surface`) sets `glassInteractive=(not open)` and its child buttons
+  (`bar-middle`, `bar-menu`, `bar-reload`) set `-exact-press-scale=1` so the whole capsule morphs
+  cleanly under any press while icons stay crisp. On iOS, `bar-middle-surface` omits the CSS
+  `box-shadow` and `BarFill` while closed (relying on `UIGlassEffect`'s native elevation shadow and
+  `-exact-glass-tint="glass.accent"` so no un-swelled inner pill or shadow rim ghosts inside the
+  swelling glass), and holds `overflow="clip"` only while a sheet is open or closing (`sheetClip`,
+  cleared 220 ms after close) or while `LoadBar` is active.
 
 *Agent decision.* The Paper screens draw the browse bar as white at 18% with white text and icons.
 On real glass the text and icons use the platform label colour (`-exact-label`). `[observed]` On the
 simulator the glass stays light over a white page and over a dark page, so white content cannot be
 read over a white page, and label-coloured content can be read over both.
 
-*Agent decision.* On the tab grid the design draws the plus button black and the side buttons
-`neutral-200`. A tint alone left the glass lighter than that, so a flat fill (`BarFill`) fades in
-over the glass at 0.8 and 0.7.
-
-The fill is larger than any surface, and each surface clips it to its own shape (requirement 22).
-`[observed]` A surface's spring moves and resizes the surface only. A child keeps its final layout
-while the surface moves, so a fill of the surface's own size showed a lighter band with a moving
-edge as the pill shrank into the plus button, and a square inside each round side button on the way
-back. `[observed]` A `background-color` on the glass surface itself is not an alternative: on the
-simulator it left the side buttons white.
-
-*Agent decision.* The tint alphas (0.78, 0.7, 0.88) and the fill alphas are a judgment. The design draws these surfaces
-as flat fills (`neutral-100`, `neutral-200`, `neutral-900`); the alphas let the page show through.
+*Agent decision.* On Web and Android, `BarFill` fades in over the tab grid's plus button at 0.8
+while `overflow="clip"` clips it to the pill shape (requirement 22). On iOS, `UIGlassEffect`
+tints the whole swelling glass via `glass.control` and `glass.accent` directly so no flat child
+fill fights the interactive glass morph. `[observed]` Verified at 60 fps on iPhone 18 Pro Max
+(iOS 27.2) across all browse (`bar-left`, `bar-menu`, `bar-middle`, `bar-reload`, `bar-right`) and
+tab-grid (`bar-left`, `bar-middle`, `bar-right`) bottom-bar presses.
 
 ## Tabs button
 
@@ -631,18 +652,18 @@ bar (requirements 32 to 35). The alert holds an icon, a title, a message, a stac
 frosted bin, the Close button, Cancel, and a note that names the tabs of the other kind, which
 stay.
 
-The cards are copies (`TabFace`) of the cards in view. `pressLeft` reads each card's place with
-`frame()`, keeps the cards that are on the screen (five at most), and hides the real ones while
-their copies are out. A copy moves by a transform, as a tab flight does (see "Tab flights"), so it
-can pass between the bin's opening and the bin's body.
+The cards are copies (`TabFace`) of every card currently in view on screen. `pressLeft` reads each
+card's place with `frame()`, keeps every card intersecting the viewport (no fixed 5-card cap), and
+hides the real ones while their copies are out. A copy moves by a transform, as a tab flight does
+(see "Tab flights"), so it can pass between the bin's opening and the bin's body.
 
 `closing` is the alert's phase:
 
 | Phase | What happens |
 | --- | --- |
 | `lift` | The alert is drawn in its first state and the copies are on their cards. 16 ms later: `in`. |
-| `in` | The grid fades to solid white (`paper-white`, `#ffffff`, no transparency). The words come in from 1.08 times their size. Each copy flies to its place in the stack, turns, scales down in 240 ms, and rises 120 points over the bin. 110 ms later: `rest`. |
-| `rest` | The copies sink into the bin. What is outside the bin below its rim is cut off from now on. 260 ms later: `ready`. |
+| `in` | The grid blurs behind a fading `veil.wash` (`color.surface`, `#f5f5f5`, matching the tabs screen ground). On iOS, `CloseAllBlurHatch` animates a native `UIVisualEffectView.effect` via `UIViewPropertyAnimator` on the GPU compositor with zero CPU snapshots; Web and Android fade `backdrop-filter`. The words come in from 1.08 times their size. Each copy flies behind the header and action buttons into the stack (260 ms), turns, scales down in 190 ms, and rises `round(binH * 0.16)` (~31 pt on iPhone) over the bin. 105 ms later: `rest`. |
+| `rest` | The copies drop into the bin on `ArcSink`'s underdamped spring (`-exact-spring(480, 17, 1)`), dipping ~8 pt past rest (~156 ms) and bouncing softly back up to their resting peek height as in the reference recording. What is outside the bin below its rim is cut off from now on. 260 ms later: `ready`. |
 | `ready` | The copies are at rest. Their blur shows, and the bin's thick frost fades away over it. |
 | `drop` | Close: the copies fall through the bin's bottom, out of sight. 130 ms later: `hold`. |
 | `hold` | The bin is empty. 150 ms later: `out`. |
@@ -705,7 +726,7 @@ alert:
 - `[observed]` The floor shadow showed through the bin's base as the bin faded. Each shadow is cut
   away where the base covers it (`clip-path`).
 
-The current bin uses the Apple wastebasket emoji with its original alpha channel. Its square aspect ratio stays fixed on Duo. The returning stack sits below the chrome during Cancel; the modal remains above the chrome in every other phase.
+The current bin uses the Apple wastebasket emoji with its original alpha channel. Its square aspect ratio stays fixed on Duo. The modal stays above the chrome (`z-index=3`) through every phase, including Cancel, so the blur and veil fade smoothly over the top switcher and bottom bar on exit without popping.
 
 *Agent decision.* `color.danger` is Tailwind's red-600 in Display P3,
 `oklch(57.7% 0.245 27.3)`, which iOS draws as `#e6000b` in a screenshot. The recording's button is
@@ -741,6 +762,18 @@ page has no design, so it looks like the regular page and shows "No private tabs
 lands in it with no crop. The Paper screens draw cards 268 points high (216 on the folded Duo);
 with the screen's ratio a card on the iPhone frame is 472 points high.
 
+Each tab card (`TabCard`, `TabFace`, `TabFlightCard`) replaces the old single flat shadow with the
+three-layer subtle border-shadow (`shadow.card`, requirement 42): in light mode
+`0px 0px 0px 1px rgb(0 0 0 / 0.06), 0px 1px 2px -1px rgb(0 0 0 / 0.06), 0px 2px 4px 0px rgb(0 0 0 / 0.04)`,
+darkening on `:hover` (`shadow.card-hover`) to `0.08 / 0.08 / 0.06`; in dark mode
+`0px 0px 0px 1px rgb(255 255 255 / 0.08)`, brightening on `:hover` to `0.12` (the second and third
+layers resolve to zero alpha in dark mode so native hosts omit them). The selected card uses the
+same flush box-shadow border method with no gap (`shadow.card-selected`: `0px 0px 0px 2px`
+`light-dark(rgb(0 0 0 / 0.85), rgb(255 255 255 / 0.85))` plus soft elevation layers
+`0px 2px 4px -1px rgb(0 0 0 / 0.10), 0px 4px 10px 0px rgb(0 0 0 / 0.08)` in light mode), cast on
+the outer `TabCardFrame` so hover never hides selection and selection changes never remount the
+card.
+
 The grid has 2 columns in a compact layout, 3 in regular portrait and 4 in regular landscape.
 `[observed]` Paper screens. Across a book fold the grid is two columns on each side of the hinge.
 
@@ -758,7 +791,12 @@ updates are no-ops, and coalesces `keepPageUnderBar` sublayer observations via
 `NSClassFromString("WKColorExtensionView")`.
 
 The control above the grid is 4 points below the top inset, and the grid starts 28 points below the
-control. The top inset is the top safe area, and at least 16 points (requirement 20).
+control. The top inset is the top safe area, and at least 16 points (requirement 20). Under Exact's
+content-owner safe-area model (LLP 1123 D14), `#pager`, each `TabPage` scroller, and `sheet-scroll`
+declare `-exact-safe-area-ignore="container"` because the app lays out its full-bleed scrollers and
+bottom clearances explicitly from `exactViewport()` insets (preventing double top/bottom insetting
+and unintended vertical overflow on `#pager`). Horizontal grid padding clears side safe areas with
+`max(16, safeAreaLeft/Right)`.
 `[observed]` With its vertical bar on, the iPhone Duo simulator reported `safeAreaTop` 0 folded and
 unfolded, and the control was 4 points from the top edge there. The vertical bar is off now (see
 "Vertical bar"), and the minimum stays for any device with no top safe area.
