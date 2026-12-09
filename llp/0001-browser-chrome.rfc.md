@@ -649,9 +649,10 @@ flight == "down"`), a non-interactive `opacity=0` cache-keeper behind the active
 card-sized (`cardW x previewH`) `<image>` views and `18x18` favicons for the first viewport of tabs
 (`columns * 2`), preventing Exact's `SessionRest.trimCold` from evicting mutable `app:/cache/`
 decodes so `RasterLoader.mountPass` paints every visible tab preview and warmed `Favicon` on frame 0
-with zero blank-white or fallback-letter flashes. `TabFlightCard`, `TabFlightCover`, and `TabFace`
-wrap their header icon and title in the same flex container proportions as `TabCard` so text
-truncation never jumps at handoff. `flyX`,
+with zero blank-white or fallback-letter flashes. `TabCard`, `TabFlightCard`, `TabFlightCover`,
+and `TabFace` pin `font-optical-sizing="none"` (locking `InterVariable`'s `opsz` axis to its
+14-point Text metrics even at `14 * scaleK`) with matching scaled `line-height` and flex proportions
+so title width, baseline, and truncation never shift at handoff. `flyX`,
 `flyY` and `flyScale` return to their resting defaults when a flight ends. A press on the pill or
 one of its controls does nothing while the tabs button waits for the snapshot: `[observed]` on the
 web host that press opened a sheet over the grid that was about to show, and an address entered

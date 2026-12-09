@@ -84,7 +84,7 @@ component TabCard
         row height=44 flex-shrink=0 align-items="center" padding-left=12 border-bottom-width=(selected ? 0 : 1) border-bottom-style="solid" border-bottom-color="neutral-200"
           button press=open(tab.id) class=Bare flex=1 min-width=0 height=44 display="flex" align-items="center" gap=8 aria-label=nameOf(tab) testId=`tab-open-${faceId}`
             Favicon(src=iconOf(tab), letter=initial(tab.url), size=18, warm=warmIcon)
-            text nameOf(tab) font-size=14 font-weight=500 color="color.text" flex=1 min-width=0 text-align="left" line-clamp=1
+            text nameOf(tab) font-size=14 line-height="18px" font-weight=500 font-optical-sizing="none" color="color.text" flex=1 min-width=0 text-align="left" line-clamp=1
             if tab.pinned
               box display="flex" flex-shrink=0 testId=`tab-pin-${faceId}`
                 Icon(symbol="symbol:pin", size=12, color="color.text-secondary", weight=600)
@@ -113,7 +113,7 @@ component TabFlightCard
         row hatch="pinch-header" height=headerHeight flex-shrink=0 align-items="center" padding-left=(12 * scaleK)
           row flex=1 min-width=0 height=headerHeight align-items="center" gap=(8 * scaleK)
             Favicon(src=iconOf(tab), letter=initial(tab.url), size=(18 * scaleK), warm=warmIcon)
-            text nameOf(tab) font-size=(14 * scaleK) font-weight=500 color="color.text" flex=1 min-width=0 text-align="left" line-clamp=1
+            text nameOf(tab) font-size=(14 * scaleK) line-height=`${18 * scaleK}px` font-weight=500 font-optical-sizing="none" color="color.text" flex=1 min-width=0 text-align="left" line-clamp=1
             if tab.pinned
               box display="flex" flex-shrink=0
                 Icon(symbol="symbol:pin", size=(12 * scaleK), color="color.text-secondary", weight=600)
@@ -141,7 +141,7 @@ component TabFlightCover
         row height=headerHeight flex-shrink=0 align-items="center" padding-left=(12 * scaleK) opacity=(flight == "down" or flight == "lift" ? 1 : 0) transition=flyHeaderTransition(flight)
           row flex=1 min-width=0 height=headerHeight align-items="center" gap=(8 * scaleK)
             Favicon(src=iconOf(tab), letter=initial(tab.url), size=(18 * scaleK), warm=warmIcon)
-            text nameOf(tab) font-size=(14 * scaleK) font-weight=500 color="color.text" flex=1 min-width=0 text-align="left" line-clamp=1
+            text nameOf(tab) font-size=(14 * scaleK) line-height=`${18 * scaleK}px` font-weight=500 font-optical-sizing="none" color="color.text" flex=1 min-width=0 text-align="left" line-clamp=1
             if tab.pinned
               box display="flex" flex-shrink=0
                 Icon(symbol="symbol:pin", size=(12 * scaleK), color="color.text-secondary", weight=600)
@@ -167,7 +167,7 @@ component TabFace
         row height=44 flex-shrink=0 align-items="center" padding-left=12 border-bottom-width=(selected ? 0 : 1) border-bottom-style="solid" border-bottom-color="neutral-200"
           row flex=1 min-width=0 height=44 align-items="center" gap=8
             Favicon(src=iconOf(tab), letter=initial(tab.url), size=18, warm=warmIcon)
-            text nameOf(tab) font-size=14 font-weight=500 color="color.text" flex=1 min-width=0 text-align="left" line-clamp=1
+            text nameOf(tab) font-size=14 line-height="18px" font-weight=500 font-optical-sizing="none" color="color.text" flex=1 min-width=0 text-align="left" line-clamp=1
             if tab.pinned
               box display="flex" flex-shrink=0
                 Icon(symbol="symbol:pin", size=12, color="color.text-secondary", weight=600)
