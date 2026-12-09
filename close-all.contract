@@ -49,9 +49,9 @@ component CloseAllAlert
   derive binW = binH
   // How much of the front card shows above the bin's rim.
   derive peek = 56
-  // How far a card rises over the bin on its way in: a subtle hop that clears the rim and gives
-  // `ArcSink`'s underdamped spring room to plop into the bin with a tiny settle bounce.
-  derive lift = round(binH * 0.16)
+  // How far a card rises over the bin on its way in: a subtle 27 pt hop (within the 8–32 pt range)
+  // that clears the rim and lets `ArcSink` cushion softly into the bin.
+  derive lift = round(binH * 0.14)
   // From the icon's top to Cancel's bottom: the icon, the title and the message, the stack above
   // the rim, the bin, the button and Cancel.
   derive blockH = 304 + binH

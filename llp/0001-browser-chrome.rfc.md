@@ -120,9 +120,11 @@ These come from the request of 2026-12-05. `[confirmed]` Nathan Schroeder, 2026-
 These come from the request of 2026-12-08. `[confirmed]` Nathan Schroeder, 2026-12-08.
 
 40. Close All transitions every tab visible on screen (not capped at five), uses a subtler arc into
-    the bin (`lift = round(binH * 0.16)`) with a small spring bounce as cards settle into the bin
-    (`-exact-spring(480, 17, 1)`), blurs the background smoothly as it fades away, and fades to the
-    tabs screen background color (`color.surface`, `#f5f5f5`).
+    the bin (`lift = round(binH * 0.14)`, ~27 pt) following "4 principles of transition"
+    (`smooth-ease-out` `cubic-bezier(0.22, 1, 0.36, 1)` on entrances, `ease-out`
+    `cubic-bezier(0, 0, 0.2, 1)` on faster exits, subtle `0.98 -> 1` modal scale, and restrained
+    `-exact-spring(280, 24, 1)` bin landing), blurs the background smoothly as it fades away, and
+    fades to the tabs screen background color (`color.surface`, `#f5f5f5`).
 41. All buttons on the bottom bars use interactive Liquid Glass so they morph and swell under a
     press.
 42. Tab cards use the three-layer subtle border-shadow (`shadow.card`, with darker hover and
@@ -662,8 +664,8 @@ hides the real ones while their copies are out. A copy moves by a transform, as 
 | Phase | What happens |
 | --- | --- |
 | `lift` | The alert is drawn in its first state and the copies are on their cards. 16 ms later: `in`. |
-| `in` | The grid blurs behind a fading `veil.wash` (`color.surface`, `#f5f5f5`, matching the tabs screen ground). On iOS, `CloseAllBlurHatch` animates a native `UIVisualEffectView.effect` via `UIViewPropertyAnimator` on the GPU compositor with zero CPU snapshots; Web and Android fade `backdrop-filter`. The words come in from 1.08 times their size. Each copy flies behind the header and action buttons into the stack (260 ms), turns, scales down in 190 ms, and rises `round(binH * 0.16)` (~31 pt on iPhone) over the bin. 105 ms later: `rest`. |
-| `rest` | The copies drop into the bin on `ArcSink`'s underdamped spring (`-exact-spring(480, 17, 1)`), dipping ~8 pt past rest (~156 ms) and bouncing softly back up to their resting peek height as in the reference recording. What is outside the bin below its rim is cut off from now on. 260 ms later: `ready`. |
+| `in` | The grid blurs behind a fading `veil.wash` (`color.surface`, `#f5f5f5`, matching the tabs screen ground). On iOS, `CloseAllBlurHatch` animates a native `UIVisualEffectView.effect` via `UIViewPropertyAnimator` (`280 ms smooth-ease-out` in / `180 ms ease-out` out) on the GPU compositor with zero CPU snapshots; Web and Android fade `backdrop-filter`. The words enter gently from `0.98` scale (`350 ms smooth-ease-out`). Each copy flies behind the header and action buttons into the stack (`280 ms smooth-ease-out`), turns, scales down in `200 ms`, and rises `round(binH * 0.14)` (~27 pt on iPhone) over the bin. 105 ms later: `rest`. |
+| `rest` | The copies drop into the bin on a restrained spring (`-exact-spring(280, 24, 1)`, damping ratio `0.72` / bounce `~0.28`, `~4%` gentle cushion) matching both "4 principles of transition" and `easing.dev/elegant`. What is outside the bin below its rim is cut off from now on. 260 ms later: `ready`. |
 | `ready` | The copies are at rest. Their blur shows, and the bin's thick frost fades away over it. |
 | `drop` | Close: the copies fall through the bin's bottom, out of sight. 130 ms later: `hold`. |
 | `hold` | The bin is empty. 150 ms later: `out`. |
