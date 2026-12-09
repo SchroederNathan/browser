@@ -644,8 +644,14 @@ teardown. Reduce Motion fades the grid instead and does not wait for capture.
 
 The underlying `TabCard` stays mounted at `opacity=0` during both tap zoom-out (`drop`/`down`) and
 pinch-to-tabs (`pinching`), keeping its preview raster and `Favicon` decoded and warm before
-handoff; `TabFlightCard`, `TabFlightCover`, and `TabFace` wrap their header icon and title in the
-same flex container proportions as `TabCard` so text truncation never jumps at handoff. `flyX`,
+handoff. While browsing and across grid mount (`not inTabs or pinching or flight == "drop" or
+flight == "down"`), a non-interactive `opacity=0` cache-keeper behind the active page holds live
+card-sized (`cardW x previewH`) `<image>` views and `18x18` favicons for the first viewport of tabs
+(`columns * 2`), preventing Exact's `SessionRest.trimCold` from evicting mutable `app:/cache/`
+decodes so `RasterLoader.mountPass` paints every visible tab preview and warmed `Favicon` on frame 0
+with zero blank-white or fallback-letter flashes. `TabFlightCard`, `TabFlightCover`, and `TabFace`
+wrap their header icon and title in the same flex container proportions as `TabCard` so text
+truncation never jumps at handoff. `flyX`,
 `flyY` and `flyScale` return to their resting defaults when a flight ends. A press on the pill or
 one of its controls does nothing while the tabs button waits for the snapshot: `[observed]` on the
 web host that press opened a sheet over the grid that was about to show, and an address entered

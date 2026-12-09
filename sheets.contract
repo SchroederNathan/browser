@@ -101,7 +101,7 @@ component SearchSheet
                 // A page shows its site's icon; a search shows the search symbol.
                 row width=22 justify-content="center" flex-shrink=0
                   if isAddress(r)
-                    Favicon(src=faviconOf(icons, hostOf(r)), letter=initial(r), size=20)
+                    Favicon(src=faviconOf(icons, hostOf(r)), letter=initial(r), size=20, warm=false)
                   else
                     Icon(symbol="symbol:search", size=16, color="color.text-secondary", weight=600)
                 text (isAddress(r) ? shortAddress(r) : r) class=TypeBase color="color.text" flex=1 min-width=0 text-align="left" line-clamp=1

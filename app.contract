@@ -4,7 +4,7 @@
 use Icon from "./icons.contract"
 use zoomSite, zoomFor, saveZoom from "./zoom.contract"
 use Favicon, initial, hostOf, isAddress, isHttpsURL, normalizeWebURL, addressOf, shortAddress, faviconOf from "./address.contract"
-use BrowserTab, TabPage, TabCard, TabFlightCard, TabFlightCover, newTab, settleBackground, tabRequestReload, tabStartLoad, tabCommitLoad, tabFinishLoad, tabFailLoad, tabKickLoad, tabAdvanceLoad from "./tabs.contract"
+use BrowserTab, TabPage, TabCard, TabFlightCard, TabFlightCover, iconOf, newTab, settleBackground, tabRequestReload, tabStartLoad, tabCommitLoad, tabFinishLoad, tabFailLoad, tabKickLoad, tabAdvanceLoad from "./tabs.contract"
 use SheetField, SearchSheet, MenuSheet, FindBar from "./sheets.contract"
 use BinCard, CloseAllAlert from "./close-all.contract"
 use SummarySheet, SummaryPage, SummaryStart, SummaryDoc, SummaryDone from "./summary.contract"
@@ -105,6 +105,8 @@ component ExactBrowser
   state recents = [] persist
   // Sites' icons as "host address" pairs, the newest first.
   state icons: string[] = [] persist
+  // Favicon URLs already decoded this session so mounted tab cards skip the fallback-letter flash.
+  state warmIcons: string[] = []
   // How far a finger has pulled the open sheet, in points: down is more, up is less than 0.
   // @ref LLP 0001#sheet-pull
   state pull = 0
@@ -213,6 +215,7 @@ component ExactBrowser
   derive rankedOrder = sortBy(tabs, t => t.gridRank, "desc")
   derive gridOrder = rankedOrder.filter(t => t.pinned).concat(rankedOrder.filter(t => not t.pinned))
   derive visibleOrder = pinching ? gridOrder.filter(t => t.id == current).concat(gridOrder.filter(t => t.id != current)) : gridOrder
+  derive warmTabs = gridOrder.filter(t => t.private == activePrivate).slice(0, columns * 2)
   derive mountedTabs = tabs.concat(retiredTabs)
   derive regularTabs = visibleOrder.filter(t => not t.private)
   derive privateTabs = visibleOrder.filter(t => t.private)
@@ -1055,6 +1058,9 @@ component ExactBrowser
       current = match first(rest) { case some(t) => t.id, case none => "" }
   action clearRetired
     retiredTabs = retiredTabs.slice(1)
+  action iconWarmed(src: string)
+    if src != "" and not warmIcons.includes(src)
+      warmIcons = warmIcons.concat([src]).slice(-80)
   // The close-all alert. Close drops the cards into the bin; the tabs close when it has gone.
   action showCloseAll
     if closing == "lift"
@@ -1102,6 +1108,15 @@ component ExactBrowser
       box position="absolute" left=0 top=0 width="100%" height="100%" z-index=0
         if android
           box position="absolute" left=0 top=0 width="100%" height="100%" background-color="color.background" z-index=1 pointer-events="none" aria-hidden=true
+        // Keeps the first viewport of tab previews and favicons decoded at card resolution behind
+        // the active page while browsing and across grid mount so `SessionRest.trimCold` never
+        // evicts mutable `app:/cache/` rasters and cards never flash blank white on pinch-out.
+        if not inTabs or pinching or flight == "drop" or flight == "down"
+          box position="absolute" left=0 top=0 width=cardW height=previewH z-index=0 opacity=0 pointer-events="none" inert=true aria-hidden=true
+            for t in warmTabs key=t.id
+              if t.shot != ""
+                image t.shot position="absolute" left=0 top=0 width=cardW height=previewH object-fit="cover" object-position="top" alt=""
+              image iconOf(t) load=iconWarmed(iconOf(t)) position="absolute" left=0 top=0 width=18 height=18 object-fit="cover" alt=""
         for t in mountedTabs key=t.id
           if partitioned
             iframe t.src id=`frame-${t.id}` hatch="page" data-active=(t.id == current ? "true" : "false") data-covered=(pageCovered ? "true" : "false") data-src=t.src data-url=t.url data-top=`${viewport.safeAreaTop}` data-home=`${viewport.safeAreaBottom}` data-bar=`${barBottom + 56}` partition=(t.private ? (android ? "persist:private" : "private") : "persist:browser") testId=`frame-${t.id}` title=t.title
@@ -1149,8 +1164,8 @@ component ExactBrowser
           // Private tabs and regular tabs are two pages: a swipe, or a press on the control,
           // goes between them. @ref LLP 0001#tab-pager
           scroll id="pager" -exact-safe-area-ignore="container" position="absolute" left=0 top=0 width=w height=h display="flex" flex-direction="row" overflow-x="scroll" overflow-y="hidden" scroll-snap-type="x mandatory" scrollbar-width="none" scroll-timeline="--pager x" scrollLeft=(pagerRestPrivate ? 0 : w) scroll=paged testId="pager"
-            TabPage(id="page-private", tabs=privateTabs, current=current, landing=(pinching and activePrivate), flying=(cardFlying and activePrivate), requireShots=pinchExpectedShots, still=viewport.prefersReducedMotion, android=android, empty="No private tabs", width=w, height=h, top=gridTop, padLeft=gridPadLeft, padRight=gridPadRight, columns=columns, cardWidth=cardW, previewHeight=previewH, hingeGap=hingeGap, away=awayIds, open=openTab, close=closeTab)
-            TabPage(id="page-regular", tabs=regularTabs, current=current, landing=(pinching and not activePrivate), flying=(cardFlying and not activePrivate), requireShots=pinchExpectedShots, still=viewport.prefersReducedMotion, android=android, empty="No tabs", width=w, height=h, top=gridTop, padLeft=gridPadLeft, padRight=gridPadRight, columns=columns, cardWidth=cardW, previewHeight=previewH, hingeGap=hingeGap, away=awayIds, open=openTab, close=closeTab)
+            TabPage(id="page-private", tabs=privateTabs, current=current, landing=(pinching and activePrivate), flying=(cardFlying and activePrivate), requireShots=pinchExpectedShots, still=viewport.prefersReducedMotion, android=android, empty="No private tabs", width=w, height=h, top=gridTop, padLeft=gridPadLeft, padRight=gridPadRight, columns=columns, cardWidth=cardW, previewHeight=previewH, hingeGap=hingeGap, away=awayIds, warmIcons=warmIcons, open=openTab, close=closeTab)
+            TabPage(id="page-regular", tabs=regularTabs, current=current, landing=(pinching and not activePrivate), flying=(cardFlying and not activePrivate), requireShots=pinchExpectedShots, still=viewport.prefersReducedMotion, android=android, empty="No tabs", width=w, height=h, top=gridTop, padLeft=gridPadLeft, padRight=gridPadRight, columns=columns, cardWidth=cardW, previewHeight=previewH, hingeGap=hingeGap, away=awayIds, warmIcons=warmIcons, open=openTab, close=closeTab)
         // The switcher sits at z-index 2 alongside the bottom bar so CloseAllAlert's flying cards
         // start and return underneath it cleanly without a 1-frame snap when cards are scrolled up.
         box class=(flight == "up" ? GridExiting : GridShown) position="absolute" left=0 top=0 width=w height=(gridInsetTop + 56) z-index=2 color-scheme="light" inert=(asking or flight == "up") animation=gridEnter(viewport.prefersReducedMotion, pinching) pointer-events="none" -exact-exit-animation=gridExit(viewport.prefersReducedMotion, pinching, android)
@@ -1172,7 +1187,7 @@ component ExactBrowser
           match active
             case some(t)
               box position="absolute" left=(w + 32) top=0 width=w inert=true color-scheme="light"
-                TabFlightCard(tab=t, width=w, headerHeight=flyHeaderH, previewHeight=flyPreviewH, scaleK=flyK)
+                TabFlightCard(tab=t, width=w, headerHeight=flyHeaderH, previewHeight=flyPreviewH, scaleK=flyK, warmIcon=warmIcons.includes(iconOf(t)))
             case none
               box display="none"
 
@@ -1183,7 +1198,7 @@ component ExactBrowser
         match active
           case some(t)
             box class=Fly position="absolute" left=0 top=0 width=w height=flyCardH z-index=2 opacity=(flight == "lift" or flight == "cover" ? 0 : 1) translate=`${flyX}px ${flyY}px` scale=flyScale transition=flyTransition(flight) pointer-events="none" color-scheme="light" testId="page-cover"
-              TabFlightCover(tab=t, width=w, headerHeight=flyHeaderH, previewHeight=flyPreviewH, scaleK=flyK, flight=flight, loaded=coverLoaded)
+              TabFlightCover(tab=t, width=w, headerHeight=flyHeaderH, previewHeight=flyPreviewH, scaleK=flyK, flight=flight, warmIcon=warmIcons.includes(iconOf(t)), loaded=coverLoaded)
           case none
             box
 
@@ -1197,7 +1212,7 @@ component ExactBrowser
           button press=closeSheet class=Bare position="absolute" left=(sheetX + sheetW) top=sheetTop width=(w - sheetX - sheetW) height=(h - sheetTop) z-index=2 aria-label="Close" testId="scrim-trailing"
 
       if asking
-        CloseAllAlert(phase=closing, cards=binCards, current=closeSelected, private=privatePage, ios=(page.platform == "ios"), count=closeCount, others=closeOthers, width=w, height=h, centerX=(paneX + paneW / 2), safeTop=viewport.safeAreaTop, safeBottom=viewport.safeAreaBottom, cardWidth=cardW, previewHeight=previewH, confirm=closeAll, cancel=keepAll)
+        CloseAllAlert(phase=closing, cards=binCards, current=closeSelected, private=privatePage, ios=(page.platform == "ios"), count=closeCount, others=closeOthers, width=w, height=h, centerX=(paneX + paneW / 2), safeTop=viewport.safeAreaTop, safeBottom=viewport.safeAreaBottom, cardWidth=cardW, previewHeight=previewH, warmIcons=warmIcons, confirm=closeAll, cancel=keepAll)
 
       if android
         FindBar(open=findOpen, still=viewport.prefersReducedMotion, query=findQuery, active=findActive, total=findTotal, left=barX, bottom=(keyboardUp ? viewport.keyboardHeight + 12 : barBottom), width=barW, edit=editFind, prev=findPrev, next=findNext, close=closeFindBar)
@@ -1263,7 +1278,7 @@ component ExactBrowser
                   Icon(symbol=(isHttpsURL(url) ? "symbol:icon.lock-fill" : "symbol:icon.lock-open-fill"), size=13, color="-exact-label", weight=600)
             if sheet == "summary" and url != ""
               box display="flex" flex-shrink=0 animation=summaryFaviconAnim(viewport.prefersReducedMotion) testId="summary-favicon"
-                Favicon(src=activeIcon, letter=initial(url), size=18)
+                Favicon(src=activeIcon, letter=initial(url), size=18, warm=warmIcons.includes(activeIcon))
             box class=(sheet == "search" and composing ? AddressDismiss : AddressPresent)
               box class=(sheet == "search" and not composing ? AddressAway : AddressHere)
                 text (sheet == "menu" or sheet == "summary" ? shortAddress(url) : hostOf(url)) class=(inTabsBar ? AddressOut : AddressIn) color=(sheet == "menu" or sheet == "summary" ? "color.text" : "-exact-label") min-width=0 line-clamp=1 testId="address-label"
