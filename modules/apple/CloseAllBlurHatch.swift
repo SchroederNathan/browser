@@ -53,7 +53,7 @@ func closeAllBlurHatch(_ element: ExactElement) {
         running.isReversed = !running.isReversed
         let timing: UITimingCurveProvider = wantOn
             ? UICubicTimingParameters(controlPoint1: CGPoint(x: 0.22, y: 1), controlPoint2: CGPoint(x: 0.36, y: 1))
-            : UICubicTimingParameters(animationCurve: .easeOut)
+            : UICubicTimingParameters(controlPoint1: CGPoint(x: 0, y: 0), controlPoint2: CGPoint(x: 0.2, y: 1))
         running.continueAnimation(withTimingParameters: timing, durationFactor: 0.85)
         return
     }
@@ -61,8 +61,8 @@ func closeAllBlurHatch(_ element: ExactElement) {
     state.stop()
     let timing: UITimingCurveProvider = wantOn
         ? UICubicTimingParameters(controlPoint1: CGPoint(x: 0.22, y: 1), controlPoint2: CGPoint(x: 0.36, y: 1))
-        : UICubicTimingParameters(animationCurve: .easeOut)
-    let duration: TimeInterval = wantOn ? 0.26 : 0.22
+        : UICubicTimingParameters(controlPoint1: CGPoint(x: 0, y: 0), controlPoint2: CGPoint(x: 0.2, y: 1))
+    let duration: TimeInterval = wantOn ? 0.28 : 0.18
     let animator = UIViewPropertyAnimator(duration: duration, timingParameters: timing)
     let blurView = state.blurView
     animator.addAnimations { [weak blurView] in

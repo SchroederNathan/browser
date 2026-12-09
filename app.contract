@@ -363,7 +363,7 @@ component ExactBrowser
   task binHold when closing == "hold"
     after(150, leaveCloseAll)
   task binGone when closing == "out"
-    after(260, closedAll)
+    after(200, closedAll)
   task binBack when closing == "back"
     after(400, closedAll)
 
@@ -1026,13 +1026,15 @@ component ExactBrowser
     if closing == "lift" or closing == "in" or closing == "rest" or closing == "ready"
       closing = "back"
   action leaveCloseAll
-    closing = "out"
-  action closedAll
-    if closing == "out"
+    if closing == "hold"
+      // Move closed tabs into `retiredTabs` behind the still-opaque veil so WebViews stay mounted
+      // with zero frame stall, the switcher unblurs directly to 0, and "No tabs" fades in smoothly.
       retiredTabs = retiredTabs.concat(tabs.filter(t => t.private == privatePage))
       tabs = tabs.filter(t => t.private != privatePage)
       if activePrivate == privatePage
         current = ""
+    closing = "out"
+  action closedAll
     closing = "none"
     binCards = []
 
@@ -1098,8 +1100,8 @@ component ExactBrowser
           // Private tabs and regular tabs are two pages: a swipe, or a press on the control,
           // goes between them. @ref LLP 0001#tab-pager
           scroll id="pager" -exact-safe-area-ignore="container" position="absolute" left=0 top=0 width=w height=h display="flex" flex-direction="row" overflow-x="scroll" overflow-y="hidden" scroll-snap-type="x mandatory" scrollbar-width="none" scroll-timeline="--pager x" scrollLeft=(pagerRestPrivate ? 0 : w) scroll=paged testId="pager"
-            TabPage(id="page-private", tabs=privateTabs, current=current, landing=(pinching and activePrivate), still=viewport.prefersReducedMotion, empty="No private tabs", width=w, height=h, top=gridTop, padLeft=gridPadLeft, padRight=gridPadRight, columns=columns, cardWidth=cardW, previewHeight=previewH, hingeGap=hingeGap, away=awayIds, open=openTab, close=closeTab)
-            TabPage(id="page-regular", tabs=regularTabs, current=current, landing=(pinching and not activePrivate), still=viewport.prefersReducedMotion, empty="No tabs", width=w, height=h, top=gridTop, padLeft=gridPadLeft, padRight=gridPadRight, columns=columns, cardWidth=cardW, previewHeight=previewH, hingeGap=hingeGap, away=awayIds, open=openTab, close=closeTab)
+            TabPage(id="page-private", tabs=privateTabs, current=current, landing=(pinching and activePrivate), still=viewport.prefersReducedMotion, android=android, empty="No private tabs", width=w, height=h, top=gridTop, padLeft=gridPadLeft, padRight=gridPadRight, columns=columns, cardWidth=cardW, previewHeight=previewH, hingeGap=hingeGap, away=awayIds, open=openTab, close=closeTab)
+            TabPage(id="page-regular", tabs=regularTabs, current=current, landing=(pinching and not activePrivate), still=viewport.prefersReducedMotion, android=android, empty="No tabs", width=w, height=h, top=gridTop, padLeft=gridPadLeft, padRight=gridPadRight, columns=columns, cardWidth=cardW, previewHeight=previewH, hingeGap=hingeGap, away=awayIds, open=openTab, close=closeTab)
         // The switcher sits at z-index 2 alongside the bottom bar so CloseAllAlert's flying cards
         // start and return underneath it cleanly without a 1-frame snap when cards are scrolled up.
         box class=(flight == "up" ? GridExiting : GridShown) position="absolute" left=0 top=0 width=w height=(gridInsetTop + 56) z-index=2 color-scheme="light" inert=(asking or flight == "up") animation=gridEnter(viewport.prefersReducedMotion, pinching) pointer-events="none" -exact-exit-animation=gridExit(viewport.prefersReducedMotion, pinching, android)
@@ -1183,7 +1185,7 @@ component ExactBrowser
                   SearchSheet(recents=recents, icons=icons, pick=pick, fill=fill)
               else if sheet == "menu"
                 scroll class=SheetContent -exact-safe-area-ignore="container" -exact-exit-animation=sheetExit(android) flex=1 min-height=0 scroll=listScrolled overflow-y=(sheetTall or not sheetTaller ? "scroll" : "hidden") touch-action=(listTop ? "pan-down" : "pan-y") padding-left="space-4" padding-right="space-4" padding-bottom=(viewport.safeAreaBottom + 16) testId="sheet-scroll"
-                  MenuSheet(closeTab=closeCurrent, sharePage=sharePage, canFind=((page.platform == "ios" or android) and current != ""), findOnPage=findOnPage, canRequestDesktop=(page.platform == "ios" or android), desktopSite=(match active { case some(t) => t.desktopSite, case none => false }), toggleDesktopSite=toggleDesktopSite, pinned=(match active { case some(t) => t.pinned, case none => false }), togglePin=togglePin, summarize=summarize, percent=percent, site=site, setZoom=setZoom, settings=menuSettings, toggleSettings=toggleMenuSettings)
+                  MenuSheet(closeTab=closeCurrent, sharePage=sharePage, canFind=((page.platform == "ios" or android) and current != ""), findOnPage=findOnPage, canRequestDesktop=(page.platform == "ios" or android), desktopSite=(match active { case some(t) => t.desktopSite, case none => false }), toggleDesktopSite=toggleDesktopSite, pinned=(match active { case some(t) => t.pinned, case none => false }), togglePin=togglePin, summarize=summarize, percent=percent, site=site, setZoom=setZoom, settings=menuSettings, toggleSettings=toggleMenuSettings, still=viewport.prefersReducedMotion)
                 // Quietly prewarm the wgpu device, summaryGlass pipelines, and Shadow/CARenderer
                 // AFTER the page menu finishes opening (`menuWarmed` at 420 ms), so neither
                 // opening the menu nor tapping Summarize stalls on cold GPU/CARenderer setup.

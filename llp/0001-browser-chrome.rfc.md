@@ -122,9 +122,11 @@ These come from the request of 2026-12-05. `[confirmed]` Nathan Schroeder, 2026-
 These come from the request of 2026-12-08. `[confirmed]` Nathan Schroeder, 2026-12-08.
 
 40. Close All transitions every tab visible on screen (not capped at five), uses a subtler arc into
-    the bin (`lift = round(binH * 0.16)`) with a small spring bounce as cards settle into the bin
-    (`-exact-spring(480, 17, 1)`), blurs the background smoothly as it fades away, and fades to the
-    tabs screen background color (`color.surface`, `#f5f5f5`).
+    the bin (`lift = round(binH * 0.14)`, ~27 pt) following "4 principles of transition"
+    (`smooth-ease-out` `cubic-bezier(0.22, 1, 0.36, 1)` on entrances, `ease-out`
+    `cubic-bezier(0, 0, 0.2, 1)` on faster exits, subtle `0.98 -> 1` modal scale, and restrained
+    `-exact-spring(280, 24, 1)` bin landing), blurs the background smoothly as it fades away, and
+    fades to the tabs screen background color (`color.surface`, `#f5f5f5`).
 41. All buttons on the bottom bars use interactive Liquid Glass so they morph and swell under a
     press.
 42. Tab cards use the three-layer subtle border-shadow (`shadow.card`, with darker hover and
@@ -679,12 +681,12 @@ hides the real ones while their copies are out. A copy moves by a transform, as 
 | Phase | What happens |
 | --- | --- |
 | `lift` | The alert is drawn in its first state and the copies are on their cards. 16 ms later: `in`. |
-| `in` | The grid blurs behind a fading `veil.wash` (`color.surface`, `#f5f5f5`, matching the tabs screen ground). On iOS, `CloseAllBlurHatch` animates a native `UIVisualEffectView.effect` via `UIViewPropertyAnimator` on the GPU compositor with zero CPU snapshots; Web and Android fade `backdrop-filter`. The words come in from 1.08 times their size. Each copy flies behind the header and action buttons into the stack (260 ms), turns, scales down in 190 ms, and rises `round(binH * 0.16)` (~31 pt on iPhone) over the bin. 105 ms later: `rest`. |
-| `rest` | The copies drop into the bin on `ArcSink`'s underdamped spring (`-exact-spring(480, 17, 1)`), dipping ~8 pt past rest (~156 ms) and bouncing softly back up to their resting peek height as in the reference recording. What is outside the bin below its rim is cut off from now on. 260 ms later: `ready`. |
+| `in` | The grid blurs behind a fading `veil.wash` (`color.surface`, `#f5f5f5`, matching the tabs screen ground). On iOS, `CloseAllBlurHatch` animates a native `UIVisualEffectView.effect` via `UIViewPropertyAnimator` (`280 ms smooth-ease-out` in / `180 ms ease-out` out) on the GPU compositor with zero CPU snapshots; Web and Android fade `backdrop-filter`. The words enter gently from `0.98` scale (`350 ms smooth-ease-out`). Each copy flies behind the header and action buttons into the stack (`280 ms smooth-ease-out`), turns, scales down in `200 ms`, and rises `round(binH * 0.14)` (~27 pt on iPhone) over the bin. 105 ms later: `rest`. |
+| `rest` | The copies drop into the bin on a restrained spring (`-exact-spring(280, 24, 1)`, damping ratio `0.72` / bounce `~0.28`, `~4%` gentle cushion) matching both "4 principles of transition" and `easing.dev/elegant`. What is outside the bin below its rim is cut off from now on. 260 ms later: `ready`. |
 | `ready` | The copies are at rest. Their blur shows, and the bin's thick frost fades away over it. |
 | `drop` | Close: the copies fall through the bin's bottom, out of sight. 130 ms later: `hold`. |
 | `hold` | The bin is empty. 150 ms later: `out`. |
-| `out` | The alert leaves: the words grow back to 1.08 times their size and fade, the bin fades, and the grid shows. 220 ms later the tabs close and the alert is gone. |
+| `out` | Closed tabs move to `retiredTabs` behind the still-opaque veil (keeping WebViews mounted so frames stay smooth), the switcher unblurs directly to `0`, and `"No tabs"` fades and rises in smoothly (`emptyEnter`). The alert words ease to `0.98` scale and fade (`180 ms ease-out`), the bin fades, and 200 ms later the alert unmounts. |
 | `back` | Cancel: the alert leaves the same way, and each copy rises out of the bin and flies back to its card. 400 ms later the real cards show again. |
 
 The alert keeps the counts and the current tab it opened with, so nothing in it changes while it
@@ -743,7 +745,7 @@ alert:
 - `[observed]` The floor shadow showed through the bin's base as the bin faded. Each shadow is cut
   away where the base covers it (`clip-path`).
 
-The current bin uses the Apple wastebasket emoji with its original alpha channel. Its square aspect ratio stays fixed on Duo. The modal stays above the chrome (`z-index=3`) through every phase, including Cancel, so the blur and veil fade smoothly over the top switcher and bottom bar on exit without popping.
+The current bin uses the Apple wastebasket emoji with its original alpha channel (`assets/wastebasket.png`). Its square aspect ratio stays fixed on Duo. `cardCut` traces the asset's measured wire-wall and bottom-ring centerlines proportionally (`0.082..0.918` at the top lip `0.068 * binH`, tapering to `0.174..0.826` at the bottom ring `0.944 * binH`) via a single static GPU `CAShapeLayer` `clip-path`, and the card fan is centered symmetrically (`fanX` `-14..+14`, `fanTurn` `-6deg..+6deg`), keeping every tab card clipped pixel-cleanly inside the wire mesh at rest and during the drop. The modal stays above the chrome (`z-index=3`) through every phase, including Cancel, so the blur and veil fade smoothly over the top switcher and bottom bar on exit without popping.
 
 *Agent decision.* `color.danger` is Tailwind's red-600 in Display P3,
 `oklch(57.7% 0.245 27.3)`, which iOS draws as `#e6000b` in a screenshot. The recording's button is
@@ -796,11 +798,14 @@ The grid has 2 columns in a compact layout, 3 in regular portrait and 4 in regul
 
 Regular and private tabs each have their own most-recent-first order. The active tab takes the
 first slot when the overview opens. If it already occupies that slot, no other card moves.
-Closing one tab removes it from `tabs` immediately and moves the surviving cards into the gap
+Closing one tab removes it from `tabs` immediately, exits its card smoothly (`cardCloseExit`:
+`160 ms ease-out` fade + `0.94` scale on iOS/Web), and moves the surviving cards into the gap
 together on the same non-bouncing layout spring, including across row boundaries, while holding the
 closed tab's hidden `WKWebView` in `retiredTabs` until no sheet, flight, alert, or grid spring is
 running (staggered teardown via `reapRetired` at 900 ms) so synchronous web view destruction never
-stalls the reflow or Close All exit. There is no stagger on the cards. With Reduce Motion they take
+stalls the reflow or Close All exit. The empty state (`"No tabs"` / `"No private tabs"`) is
+absolutely positioned at `top + 96` so it never shifts an exiting card, and enters with a soft fade
+and 6-point rise (`emptyEnter`: `260 ms smooth-ease-out`, `60 ms` delay) instead of popping in. There is no stagger on the cards. With Reduce Motion they take
 their new places immediately, and the pinched page cross-fades over the real grid. Only the
 offscreen `TabFlightCard` in `pinch-stage` registers `hatch="pinch-face"`; regular grid cards do
 not. `PageHatch.swift` caches per-web-view inset/mode/find state so unrelated `data-overview`

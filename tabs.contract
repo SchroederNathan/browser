@@ -1,7 +1,7 @@
 // A tab, its card, and one page of the tab grid (Paper: "04 Tab Grid"). @ref LLP 0001#tab-grid
 use Icon from "./icons.contract"
 use Favicon, hostOf, initial from "./address.contract"
-use Bare, GridItem, StillGridItem, TabCardFrame, TabCardSurface from "./design.contract"
+use Bare, GridItem, StillGridItem, TabCardFrame, TabCardSurface, emptyEnter, emptyExit, cardCloseExit from "./design.contract"
 
 shape BrowserTab
   id: string
@@ -133,6 +133,7 @@ component TabPage
     current: string
     landing: bool
     still: bool
+    android: bool
     empty: string
     width: number
     height: number
@@ -150,12 +151,12 @@ component TabPage
     close: action
   view
     scroll id=id -exact-safe-area-ignore="container" width=width height=height flex-shrink=0 scroll-snap-align="start" scroll-snap-stop="always" testId=id
-      column id=`${id}-top` width=width padding-top=top padding-bottom=148
+      column id=`${id}-top` position="relative" width=width min-height=height padding-top=top padding-bottom=148
         if tabs.length == 0
-          text empty font-size=17 font-weight=500 letter-spacing="-0.01em" color="neutral-600" text-align="center" padding-top=96 testId=`${id}-empty`
+          text empty position="absolute" left=0 top=(top + 96) width=width font-size=17 font-weight=500 letter-spacing="-0.01em" color="neutral-600" text-align="center" pointer-events="none" animation=emptyEnter(still) -exact-exit-animation=emptyExit(still, android) testId=`${id}-empty`
         row flex-wrap="wrap" padding-left=padLeft padding-right=padRight column-gap=14 row-gap=16
           for t, i in tabs key=t.id
-            box class=(still ? StillGridItem : GridItem) margin-left=(hingeGap > 0 and i % columns == columns / 2 ? hingeGap : 0)
+            box class=(still ? StillGridItem : GridItem) -exact-exit-animation=cardCloseExit(still, android, away.includes(t.id)) margin-left=(hingeGap > 0 and i % columns == columns / 2 ? hingeGap : 0)
               if landing and t.id == current and not still
                 column width=cardWidth padding-top=44 aria-hidden=true pointer-events="none"
                   box hatch="pinch-target" data-overview="first" width=cardWidth height=previewHeight testId="pinch-landing-slot"

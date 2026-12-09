@@ -10,11 +10,12 @@ shape BinCard
   tab: BrowserTab
   at: Geometry
 
-// The stack fans its cards: the back one turns to the left, the front one to the right and sits
-// lower. `t` is a card's place in the stack, 0 at the back and 1 at the front.
+// The stack fans its cards symmetrically around the bin's centre: the back one turns slightly left,
+// the front one slightly right and sits lower. `t` is a card's place in the stack, 0 at the back
+// and 1 at the front.
 fn fanT(i: number, n: number): number = n <= 1 ? 0.5 : i / (n - 1)
-fn fanTurn(i: number, n: number): number = n <= 1 ? 0 : -8 + 11 * fanT(i, n)
-fn fanX(i: number, n: number): number = n <= 1 ? 0 : -20 + 30 * fanT(i, n)
+fn fanTurn(i: number, n: number): number = n <= 1 ? 0 : -6 + 12 * fanT(i, n)
+fn fanX(i: number, n: number): number = n <= 1 ? 0 : -14 + 28 * fanT(i, n)
 fn fanY(i: number, n: number): number = n <= 1 ? 0 : 10 * fanT(i, n)
 
 component CloseAllAlert
@@ -42,16 +43,16 @@ component CloseAllAlert
     confirm: action
     cancel: action
   // The bin's size follows the screen's height; the cards take the scale that fits them in it.
-  // The bin is a cup seen from a little above: `binW` across its rim, narrower by `taper` on each
-  // side at its bottom. Its opening is an ellipse 28 points high, and its bottom curves the same way.
-  derive taper = 22
+  // The clip polygon traces the measured inner centerline of `assets/wastebasket.png`'s wire walls
+  // and bottom ring proportionally to `binW`/`binH`, so cards stay clipped strictly inside the mesh
+  // at every viewport size via a single GPU `CAShapeLayer` mask.
   derive binH = max(100, min(196, min((height - safeTop - safeBottom) * 0.30, height - safeTop - safeBottom - 274)))
   derive binW = binH
   // How much of the front card shows above the bin's rim.
   derive peek = 56
-  // How far a card rises over the bin on its way in: a subtle hop that clears the rim and gives
-  // `ArcSink`'s underdamped spring room to plop into the bin with a tiny settle bounce.
-  derive lift = round(binH * 0.16)
+  // How far a card rises over the bin on its way in: a subtle 27 pt hop (within the 8–32 pt range)
+  // that clears the rim and lets `ArcSink` cushion softly into the bin.
+  derive lift = round(binH * 0.14)
   // From the icon's top to Cancel's bottom: the icon, the title and the message, the stack above
   // the rim, the bin, the button and Cancel.
   derive blockH = 304 + binH
@@ -81,8 +82,17 @@ component CloseAllAlert
   derive binL = centerX - binW / 2
   derive binR = centerX + binW / 2
   derive blurred = phase == "ready" or phase == "drop" or phase == "hold"
-  // Under the cut, a card shows above the rim and inside the bin's walls, and not below its bottom.
-  derive cardCut = `polygon(0px 0px, ${width}px 0px, ${width}px ${rim}px, ${binR}px ${rim}px, ${binR - taper}px ${binBottom - 12}px, ${binL + taper}px ${binBottom - 12}px, ${binL}px ${rim}px, 0px ${rim}px)`
+  // Pixel-aligned to `assets/wastebasket.png` (160x160): above `0.068 * binH` (the top silver lip
+  // centerline) cards stay unclipped; below it the clip steps inside the outer wire ribs
+  // (`0.082..0.918`) and tapers down along the mesh walls to the solid bottom ring
+  // (`0.174..0.826` at `0.944 * binH`) so no card pixel leaks outside the bin at rest or on drop.
+  derive cutLipY = rim + binH * 0.068
+  derive cutTopL = binL + binW * 0.082
+  derive cutTopR = binR - binW * 0.082
+  derive cutBotL = binL + binW * 0.174
+  derive cutBotR = binR - binW * 0.174
+  derive cutBotY = rim + binH * 0.944
+  derive cardCut = `polygon(0px 0px, ${width}px 0px, ${width}px ${cutLipY}px, ${cutTopR}px ${cutLipY}px, ${cutBotR}px ${cutBotY}px, ${cutBotL}px ${cutBotY}px, ${cutTopL}px ${cutLipY}px, 0px ${cutLipY}px)`
   view
     // The app draws this alert, as the cards fly into it: a native alert has no room for them. The
     // grid and the bar under it are inert while it shows (app.contract).
