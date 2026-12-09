@@ -3,7 +3,7 @@
 // grid's controls. @ref LLP 0001
 use Icon from "./icons.contract"
 use zoomSite, zoomFor, saveZoom from "./zoom.contract"
-use Favicon, initial, hostOf, isAddress, addressOf, shortAddress, faviconOf from "./address.contract"
+use Favicon, initial, hostOf, isAddress, isHttpsURL, normalizeWebURL, addressOf, shortAddress, faviconOf from "./address.contract"
 use BrowserTab, TabPage, TabCard, TabFlightCard, newTab, settleBackground, tabRequestReload, tabStartLoad, tabCommitLoad, tabFinishLoad, tabFailLoad, tabKickLoad, tabAdvanceLoad from "./tabs.contract"
 use SheetField, SearchSheet, MenuSheet, FindBar from "./sheets.contract"
 use BinCard, CloseAllAlert from "./close-all.contract"
@@ -75,6 +75,7 @@ component ExactBrowser
   state retiredTabs: BrowserTab[] = []
   state current = "1"
   state handledIncoming = ""
+  state handledIncomingId = ""
   state siteZooms: string[] = [] persist
   state privateZooms: string[] = []
   state privateUsed = false
@@ -377,26 +378,47 @@ component ExactBrowser
   task shorten when askFailed and replyError == "QuotaExceededError" and summaryTry < 2 key=job
     after(1, summarizeShorter)
 
-  derive incomingURL = top(nav).name == "open" ? searchParam(top(nav), "u") : ""
+  derive onOpenRoute = top(nav).name == "open"
+  derive incomingId = `${top(nav).id}`
+  derive incomingRaw = onOpenRoute ? searchParam(top(nav), "u").trim() : ""
+  derive incomingURL = normalizeWebURL(incomingRaw)
 
-  task consumeIncoming when incomingURL != "" and incomingURL != handledIncoming key=incomingURL
+  task consumeIncoming when onOpenRoute and incomingId != handledIncomingId key=incomingId
     after(1, consumeIncoming)
 
   action consumeIncoming
-    if incomingURL != "" and incomingURL != handledIncoming
-      handledIncoming = incomingURL
-      if current == ""
-        let id = `${nextId}`
-        tabs = tabs.concat([newTab(id, incomingURL, activePrivate, performanceNow())])
-        if activePrivate
-          privateUsed = true
-        nextId = nextId + 1
-        current = id
+    if onOpenRoute and incomingId != handledIncomingId
+      handledIncomingId = incomingId
+      if incomingURL != ""
+        handledIncoming = incomingURL
+        if open
+          blur()
+          sheet = "none"
+          menuSettings = false
+          composing = false
+        if findOpen
+          closeFindBar()
+        closing = "none"
+        binCards = []
+        leaving = false
+        pinching = false
+        flight = "none"
+        flyX = 0
+        flyY = 0
+        flyScale = 1
+        privatePage = false
+        pagerRestPrivate = false
         screen = "browse"
-      else if partitioned
-        navigate(`frame-${current}`, incomingURL)
-      else
-        tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=incomingURL, url=incomingURL, title="") : t)
+        if current == "" or activePrivate
+          let id = `${nextId}`
+          tabs = tabs.map(t => settleBackground(t)).concat([newTab(id, incomingURL, false, performanceNow())])
+          nextId = nextId + 1
+          current = id
+        else if partitioned
+          tabs = tabs.map(t => t.id == current ? tabStartLoad(BrowserTab(t, url=incomingURL, title="", seen=performanceNow()), incomingURL, false, 0, true) : t)
+          navigate(`frame-${current}`, incomingURL)
+        else
+          tabs = tabs.map(t => t.id == current ? BrowserTab(t, src=incomingURL, url=incomingURL, title="", seen=performanceNow()) : t)
       nav = replace(nav, path("home"))
 
   action follow(url: string)
@@ -1139,7 +1161,7 @@ component ExactBrowser
             if not open and not inTabs and url != ""
               box display="flex"
                 box class=BesideLowercase
-                  Icon(symbol=(url.startsWith("https://") ? "symbol:icon.lock-fill" : "symbol:icon.lock-open-fill"), size=13, color="-exact-label", weight=600)
+                  Icon(symbol=(isHttpsURL(url) ? "symbol:icon.lock-fill" : "symbol:icon.lock-open-fill"), size=13, color="-exact-label", weight=600)
             if sheet == "summary" and url != ""
               box display="flex" flex-shrink=0 animation=summaryFaviconAnim(viewport.prefersReducedMotion) testId="summary-favicon"
                 Favicon(src=activeIcon, letter=initial(url), size=18)

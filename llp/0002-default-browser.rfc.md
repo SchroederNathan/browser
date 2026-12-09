@@ -12,9 +12,13 @@ parameter.
 navigate to and render cleartext `http://` destinations (required by Apple's default browser criteria)
 while keeping native `URLSession` requests under App Transport Security.
 
-An incoming link opens in the current tab. If there is no current tab, it creates a regular tab. After
-consuming the URL, the app replaces the protocol-handler route with `/` so a browser link does not leave an
-extra internal route in the app's navigation history. The web build does not register these handlers.
+An incoming link opens in the current regular tab. If there is no current tab, or the current tab is a
+private tab, it creates a regular tab. Opening an incoming link dismisses any active tab grid, sheet,
+find bar, or alert so the destination renders immediately. Only `http://` and `https://` URLs are
+accepted (matched case-insensitively and normalized to lowercase schemes). After consuming the route,
+the app replaces `/open` with `/` so a browser link does not leave an extra internal route in the app's
+navigation history, and deduplicates by navigation entry ID so reopening the same URL works every time.
+The web build does not register these handlers.
 
 Apple approval of `com.apple.developer.web-browser` and a provisioning profile that grants it are release
 requirements; manifest configuration alone is not sufficient.
