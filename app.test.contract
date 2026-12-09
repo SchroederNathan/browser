@@ -407,7 +407,7 @@ test "the close-all alert shows the cards in view in its bin"
   expect text "close-all-title" == "Close Tab"
   expect text "close-all-confirm" == "Close Tab"
 
-test "the close-all alert background fades to opaque white over the bar" on web
+test "the close-all alert background blurs and fades to the tabs screen background over the bar" on web
   tap "bar-left"
   clock +400
   clock settle
@@ -415,7 +415,59 @@ test "the close-all alert background fades to opaque white over the bar" on web
   clock +800
   clock settle
   expect state closing == "ready"
-  expect sample "bar-middle-surface" at 24 24 == "#ffffff"
+  expect tree has "close-all-blur"
+  expect sample "bar-middle-surface" at 24 24 == "#f5f5f5"
+
+test "closing all tabs transitions every visible tab on screen"
+  size 800x900
+  tap "bar-left"
+  clock +400
+  clock settle
+  tap "bar-middle"
+  type "address" "example.com"
+  type "address" key "Enter"
+  clock settle
+  tap "bar-left"
+  clock +400
+  clock settle
+  tap "bar-middle"
+  type "address" "example.org"
+  type "address" key "Enter"
+  clock settle
+  tap "bar-left"
+  clock +400
+  clock settle
+  tap "bar-middle"
+  type "address" "example.net"
+  type "address" key "Enter"
+  clock settle
+  tap "bar-left"
+  clock +400
+  clock settle
+  tap "bar-middle"
+  type "address" "expo.dev/docs"
+  type "address" key "Enter"
+  clock settle
+  tap "bar-left"
+  clock +400
+  clock settle
+  tap "bar-middle"
+  type "address" "expo.dev/eas"
+  type "address" key "Enter"
+  clock settle
+  tap "bar-left"
+  clock +400
+  clock settle
+  expect state tabs.length == 6
+  tap "bar-left"
+  expect state closing == "lift"
+  expect state binCards.length == 6
+  clock +400
+  expect state closing == "ready"
+  expect tree has "close-all-blur"
+  tap "close-all-cancel"
+  clock +500
+  expect state closing == "none"
 
 test "Done after closing the last tab opens a new address field"
   tap "bar-left"

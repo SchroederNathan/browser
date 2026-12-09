@@ -74,10 +74,10 @@ theme
   skeleton.shine-clear = rgb(255 255 255 / 0)  scheme=fixed
   // The dark wash over the page behind an open sheet.
   scrim.tint = rgb(0 0 0 / 0.32)  scheme=fixed
-  // The close-all alert: the solid opaque white backdrop over the grid; the bin's frosted body, its
+  // The close-all alert: backdrop matching the tab grid surface (`color.surface`); the bin's frosted body, its
   // shading, its lip and the shade under the lip; its opening; and the shadow under it. The Close
   // button is tinted with `color.danger`.
-  veil.wash = paper-white
+  veil.wash = color.surface
   bin.rim = neutral-200
   bin.rim-deep = neutral-400
   bin.frost-top = rgb(252 252 254 / 0.88)  scheme=fixed

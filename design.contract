@@ -71,7 +71,7 @@ component SheetPull
     height: number
   slot
   view
-    box position="absolute" left=0 top=0 width=width height=height translate=`0px ${pull}px` transition=(pull != 0 or still ? "none" : `translate ${chromeSpring(false, open)}`) pointer-events="none" testId="sheet-pull"
+    box position="absolute" left=0 top=0 width=width height=height z-index=2 translate=`0px ${pull}px` transition=(pull != 0 or still ? "none" : `translate ${chromeSpring(false, open)}`) pointer-events="none" testId="sheet-pull"
       children
 
 // A snapshot of a page flying between the screen and its card. It is the largest thing that
@@ -383,21 +383,10 @@ style SegmentThumb
   animation="pager-thumb 1s linear both"
   animation-timeline="--pager"
 
-// The close-all alert. Its timing is read frame by frame from the reference recording, at 60
-// frames a second. The grid behind washes out to white in about 250 ms. The words come in from
-// 1.08 times their size and leave the same way in under 200 ms. Each card flies to the stack on
-// the smooth ease-out; on its way it rises 120 points over the bin and then sinks into it. On Close
-// the cards fall into the bin on an ease-in, the empty bin holds for a moment, and the alert
-// leaves. @ref LLP 0001#close-all
-//
-// Each part takes its "In" style while the alert shows and its "Out" style before and after. It is
-// drawn first with "Out", so the change to "In" is its entrance.
-//
-// What the recording shows that the iOS host cannot draw at speed is left out, as each one held
-// the first frames of the flight: a blur of the grid and of the words (a filter is drawn as a
-// picture of its box), and a blurred shadow on the flying cards. On iOS a glass or blur view is
-// not drawn while an ancestor fades or scales. So the wash is a fill and not a material, and no
-// ancestor of the Close button's glass fades or scales: its red fill and its label fade.
+// The close-all alert backdrop wash and blur. The blur ramps up quickly while the surface wash
+// dissolves the grid into `color.surface` (`veil.wash`) over 280 ms so the background visibly
+// blurs as it fades away, then clears ahead of the blur on exit so the grid sharpens back in.
+// @ref LLP 0001#close-all
 style WashIn
   position="absolute"
   left=0
@@ -405,7 +394,7 @@ style WashIn
   width="100%"
   height="100%"
   opacity=1
-  transition="opacity 260ms cubic-bezier(0.22, 1, 0.36, 1)"
+  transition="opacity 280ms cubic-bezier(0.35, 0, 0.25, 1)"
 
 style WashOut
   position="absolute"
@@ -414,7 +403,25 @@ style WashOut
   width="100%"
   height="100%"
   opacity=0
-  transition="opacity 200ms ease-out"
+  transition="opacity 180ms ease-out"
+
+style BlurWashIn
+  position="absolute"
+  left=0
+  top=0
+  width="100%"
+  height="100%"
+  opacity=1
+  transition="opacity 240ms cubic-bezier(0.22, 1, 0.36, 1)"
+
+style BlurWashOut
+  position="absolute"
+  left=0
+  top=0
+  width="100%"
+  height="100%"
+  opacity=0
+  transition="opacity 220ms ease-out"
 
 style ScaleIn
   position="absolute"
@@ -477,24 +484,22 @@ style ArcRise
   position="absolute"
   left=0
   top=0
-  transition="translate 130ms cubic-bezier(0.22, 1, 0.36, 1)"
+  transition="translate 100ms cubic-bezier(0.22, 1, 0.36, 1)"
 
 style ArcSink
   position="absolute"
   left=0
   top=0
-  transition="translate 220ms cubic-bezier(0.45, 0, 0.55, 1)"
+  transition="translate 220ms cubic-bezier(0.32, 0.72, 0, 1)"
 
-// A card's flight. Its place, scale and turn are the view's; these give each move its timing. A
-// flying card has no shadow of its own beyond its face's: on iOS a blurred shadow on four large
-// moving cards held the first frames of the flight.
-// A card shrinks in 240 ms and reaches its place in 340: a tall card from the bottom of the grid
-// is small before it is near the bin, so it does not hang below the bin.
+// A card's flight. Its place, scale and turn are the view's; these give each move its timing.
+// A card shrinks in 190 ms and reaches its place in 320 ms: a tall card from the lower rows of
+// the grid is small before it nears the bin, so it does not hang below the bin.
 style CardIn
   transform-origin="50% 50%"
   border-radius="radius.xl"
   corner-shape="-exact-continuous"
-  transition="translate 340ms cubic-bezier(0.22, 1, 0.36, 1), scale 240ms cubic-bezier(0.22, 1, 0.36, 1), rotate 340ms cubic-bezier(0.22, 1, 0.36, 1)"
+  transition="translate 320ms cubic-bezier(0.22, 1, 0.36, 1), scale 190ms cubic-bezier(0.22, 1, 0.36, 1), rotate 320ms cubic-bezier(0.22, 1, 0.36, 1)"
 
 style CardBack
   transform-origin="50% 50%"

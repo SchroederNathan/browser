@@ -31,6 +31,7 @@ final class AppHatches: ExactModule {
             else if pinch.target === element { pinch.target = nil }
         }
         if element.hatch == .page { pinch.update(element) }
+        if element.hatch == .closeAllBlur { closeAllBlurHatch(element) }
         #endif
         // exact:element (exact hatch adds a word's line above this one)
     }
@@ -38,6 +39,7 @@ final class AppHatches: ExactModule {
     override func elementEnded(_ element: ExactElement) {
         if element.hatch == .page { pageHatchEnded(element) }
         #if os(iOS)
+        if element.hatch == .closeAllBlur { closeAllBlurHatchEnded(element) }
         if pinch.page === element { pinch.detach() }
         if pinch.button === element { pinch.button = nil }
         if pinch.target === element { pinch.target = nil }

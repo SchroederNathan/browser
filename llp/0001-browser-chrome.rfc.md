@@ -117,6 +117,16 @@ These come from the request of 2026-12-05. `[confirmed]` Nathan Schroeder, 2026-
 
 39. All rounded rectangles use continuous corner curves (`corner-shape="-exact-continuous"`).
 
+These come from the request of 2026-12-08. `[confirmed]` Nathan Schroeder, 2026-12-08.
+
+40. Close All transitions every tab visible on screen (not capped at five), uses a subtler arc into
+    the bin (`lift = round(binH * 0.10)`), blurs the background smoothly as it fades away, and
+    fades to the tabs screen background color (`color.surface`, `#f5f5f5`).
+41. All buttons on the bottom bars use interactive Liquid Glass so they morph and swell under a
+    press.
+42. Tab cards use the three-layer subtle border-shadow (`shadow.card`, with darker hover and
+    dark-mode variants).
+
 ## Design system
 
 The Paper page "Browser Design System" (Tailwind neutral, Inter, v0.1) gives a palette, eight
@@ -631,17 +641,17 @@ bar (requirements 32 to 35). The alert holds an icon, a title, a message, a stac
 frosted bin, the Close button, Cancel, and a note that names the tabs of the other kind, which
 stay.
 
-The cards are copies (`TabFace`) of the cards in view. `pressLeft` reads each card's place with
-`frame()`, keeps the cards that are on the screen (five at most), and hides the real ones while
-their copies are out. A copy moves by a transform, as a tab flight does (see "Tab flights"), so it
-can pass between the bin's opening and the bin's body.
+The cards are copies (`TabFace`) of every card currently in view on screen. `pressLeft` reads each
+card's place with `frame()`, keeps every card intersecting the viewport (no fixed 5-card cap), and
+hides the real ones while their copies are out. A copy moves by a transform, as a tab flight does
+(see "Tab flights"), so it can pass between the bin's opening and the bin's body.
 
 `closing` is the alert's phase:
 
 | Phase | What happens |
 | --- | --- |
 | `lift` | The alert is drawn in its first state and the copies are on their cards. 16 ms later: `in`. |
-| `in` | The grid fades to solid white (`paper-white`, `#ffffff`, no transparency). The words come in from 1.08 times their size. Each copy flies to its place in the stack, turns, scales down in 240 ms, and rises 120 points over the bin. 110 ms later: `rest`. |
+| `in` | The grid blurs behind a fading `veil.wash` (`color.surface`, `#f5f5f5`, matching the tabs screen ground). On iOS, `CloseAllBlurHatch` animates a native `UIVisualEffectView.effect` via `UIViewPropertyAnimator` on the GPU compositor with zero CPU snapshots; Web and Android fade `backdrop-filter`. The words come in from 1.08 times their size. Each copy flies behind the header and action buttons into the stack, turns, scales down in 190 ms, and rises `round(binH * 0.10)` (~20 pt on iPhone) over the bin. 95 ms later: `rest`. |
 | `rest` | The copies sink into the bin. What is outside the bin below its rim is cut off from now on. 260 ms later: `ready`. |
 | `ready` | The copies are at rest. Their blur shows, and the bin's thick frost fades away over it. |
 | `drop` | Close: the copies fall through the bin's bottom, out of sight. 130 ms later: `hold`. |
